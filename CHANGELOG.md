@@ -10,6 +10,13 @@ Versions before v2026.11.1.12 used three parts for every build; they were all pr
 
 All builds so far are early development builds, **not yet tested on real DVR evidence**.
 
+## v2026.11.1.13 - desktop program
+- **DFX is a desktop program.** `DFX.exe` opens in its own window (pywebview / Microsoft Edge WebView2): no browser, address bar or tabs, with its own taskbar icon. Reports, the manual and the worksheets open in their own windows; Open/Choose-folder and Save As are native Windows dialogs. The local server runs only behind the window (127.0.0.1) and stops when the window closes. Starting DFX.exe again while it's open shows "already open" instead of a second window that would break when the first closes. Stray errors from the windowed program go to `%APPDATA%\\DFX\\dfx.log`.
+- **DFX-cli.exe** for commands (`doctor`, `carve`, `hash`, `drives`, `gui --browser`); a windowed program can't print to a console. The release smoke test uses it.
+- Without pywebview (running from source), DFX falls back to the browser. `doctor` reports pywebview, ffmpeg, its Dahua dhav reader and H.264 encoder.
+- **SHA-1** is computed for every carved item (MD5, SHA-1, SHA-256), logged in `carve_log.csv` and shown on the report.
+- Video clip list engine (thumbnails, device times, channel, playable previews, selection, verified export) is built and tested; its page comes after the examiner's layout screenshots. ffmpeg's dhav reader was checked to decode DFX-style DHAV streams (length at 12, extension length at 22, `dhav` trailer).
+
 ## v2026.11.1.12 - Validate (first build with the new version numbers)
 - Version scheme: pre-release builds are Year.Month.Release.Build; the release workflow publishes 4-part tags as pre-releases and 3-part tags as official releases (marked Latest), and refuses a tag that doesn't match VERSION. About and `doctor` say "pre-release build 12 of 2026.11.1".
 - **Validate** (Signatures > Validate): known files + a test image (+ optional negative image) -> hashes everything, carves with only the signature under test, and records **PASS** only if every known file is recovered byte-for-byte, no unexpected items are found (unless the examiner states the media may hold others), the negative image yields nothing, and there were no read problems. Wrong-length recoveries are diagnosed. JSON record + HTML report in `<case>/validation/`.

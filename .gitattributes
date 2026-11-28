@@ -6,3 +6,5 @@ dfx/vendor/** -text
 # Test fixtures and images are binary.
 *.img binary
 *.E0[0-9] binary
+*.ico binary
+*.png binary

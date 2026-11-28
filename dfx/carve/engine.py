@@ -74,6 +74,7 @@ class CarvedItem:
     notes: str = ""
     file: str = ""
     md5: str = ""
+    sha1: str = ""
     sha256: str = ""
     frames: int = 0
     channels: str = ""
@@ -81,7 +82,7 @@ class CarvedItem:
     last_time: str = ""
 
     CSV_FIELDS = ("item_no", "signature_id", "signature_name", "start", "start_hex",
-                  "end", "length", "status", "bounded", "notes", "file", "md5", "sha256",
+                  "end", "length", "status", "bounded", "notes", "file", "md5", "sha1", "sha256",
                   "frames", "channels", "first_time", "last_time")
 
     def row(self) -> dict:
@@ -372,7 +373,7 @@ class Carver:
         name = f"{item.item_no:06d}_off{item.start:012X}.{s['extension']}"
         path = sub / name
         part = path.with_name(path.name + ".part")
-        md5, sha = hashlib.md5(), hashlib.sha256()
+        md5, sha, sha1 = hashlib.md5(), hashlib.sha256(), hashlib.sha1()
         pos, end = item.start, item.end
         with open(part, "wb") as f:
             while pos < end:
@@ -381,10 +382,11 @@ class Carver:
                     break
                 f.write(b)
                 md5.update(b)
+                sha1.update(b)
                 sha.update(b)
                 pos += len(b)
         item.file = str(path.relative_to(self.out))
-        item.md5, item.sha256 = md5.hexdigest(), sha.hexdigest()
+        item.md5, item.sha1, item.sha256 = md5.hexdigest(), sha1.hexdigest(), sha.hexdigest()
         if pos < end:
             item.status = "incomplete"
             item.notes = (item.notes + "; " if item.notes else "") + f"source read stopped at 0x{pos:X}"
@@ -526,7 +528,7 @@ class Carver:
                         signature_name=r["signature_name"], start=int(r["start"]),
                         end=int(r["end"]), length=int(r["length"]), status=r["status"],
                         bounded=r.get("bounded") or ("capped" if "end estimated" in r["notes"] else ""),
-                        notes=r["notes"], file=r["file"], md5=r["md5"], sha256=r["sha256"],
+                        notes=r["notes"], file=r["file"], md5=r["md5"], sha1=r.get("sha1", ""), sha256=r["sha256"],
                         frames=int(r["frames"] or 0), channels=r["channels"],
                         first_time=r["first_time"], last_time=r["last_time"]))
         self.stats.items = len(self.items)

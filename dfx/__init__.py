@@ -13,7 +13,7 @@ _vf = Path(__file__).resolve().parent.parent / "VERSION"
 try:
     __version__ = _vf.read_text(encoding="utf-8").strip()
 except OSError:  # frozen build without VERSION next to it
-    __version__ = "2026.11.1.12"
+    __version__ = "2026.11.1.13"
 
 # Version scheme
 #   Year.Month.Release.Build  (4 parts)  pre-release build, e.g. 2026.11.1.12

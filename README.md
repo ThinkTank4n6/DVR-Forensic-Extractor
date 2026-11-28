@@ -4,7 +4,7 @@
 > **New project — not yet tested on real DVR evidence.**
 > This is an early development build. It has only been tested against synthetic test images, not against drives or exports from real DVR/NVR recorders. Every built-in signature is unvalidated, and the Dahua DHAV offsets are partly unconfirmed. **Do not use it for casework** or rely on its results until it has been validated against known test data from real recorders.
 
-**Version 2026.11.1.12 (pre-release build 12) — Build 2: signature learner + hex viewer — Build 1 + E01 built in (ewfprobe) + mediacarve length judge**
+**Version 2026.11.1.13 (pre-release build 13) — desktop program — Build 2: signature learner + hex viewer — Build 1 + E01 built in (ewfprobe) + mediacarve length judge**
 
 The full User Manual is built into the program (ribbon → **User Manual**) and is also at [`dfx/web/manual.html`](dfx/web/manual.html).
 
@@ -57,6 +57,13 @@ Copyright (c) 2026 Christopher A. Tankelewicz (ThinkTank4n6). MIT License, provi
 * **Signature editor**: create, copy or edit signatures, test them on a sample file, and import or export them as JSON. Imported signatures always start out unvalidated.
 
 ## Run
+
+The Windows release has two programs:
+
+* **DFX.exe** - the desktop program. Double-click it; it opens in its own window (Microsoft Edge WebView2, built into Windows 10/11). Run as administrator to read physical drives.
+* **DFX-cli.exe** - the command line: `DFX-cli.exe doctor`, `carve`, `hash`, `drives`, and `gui --browser` to use your web browser instead of the window.
+
+From source:
 
 Requires Python 3.11 or later. No packages are required. Third-party code included in the source is listed in `THIRD_PARTY_NOTICES.md`.
 

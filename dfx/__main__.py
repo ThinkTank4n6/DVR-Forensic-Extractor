@@ -1,6 +1,6 @@
 """Command line.
 
-  dfx gui      [--port 8788] [--no-browser]
+  dfx gui      [--port 8788] [--browser | --no-browser]   (default: the DFX desktop window)
   dfx carve    SOURCE OUT_DIR [--sig ID ...] [--all] [--dry-run] [--aligned]
                [--start N] [--end N] [--chunk-mb 64] [--max-items N] [--resume]
   dfx hash     SOURCE
@@ -29,7 +29,8 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd")
     g = sub.add_parser("gui")
     g.add_argument("--port", type=int, default=DEFAULT_PORT)
-    g.add_argument("--no-browser", action="store_true")
+    g.add_argument("--no-browser", action="store_true", help="browser mode: don't open a browser")
+    g.add_argument("--browser", action="store_true", help="use your web browser instead of the DFX window")
     c = sub.add_parser("carve")
     c.add_argument("source")
     c.add_argument("out_dir")
@@ -54,8 +55,12 @@ def main(argv=None):
     a = ap.parse_args(argv)
 
     if a.cmd in (None, "gui"):
-        from .server import serve
-        return serve(port=getattr(a, "port", DEFAULT_PORT), open_browser=not getattr(a, "no_browser", False)) or 0
+        port = getattr(a, "port", DEFAULT_PORT)
+        if getattr(a, "browser", False) or getattr(a, "no_browser", False):
+            from .server import serve
+            return serve(port=port, open_browser=not getattr(a, "no_browser", False)) or 0
+        from .desktop import run_desktop
+        return run_desktop(port=port)
 
     if a.cmd == "pick":
         try:
@@ -133,7 +138,16 @@ def main(argv=None):
         except RuntimeError as e:
             print(f"  E01 / length judge ...... FAILED: {e}")
             vend.append({"ok": False})
-        print(f"  ffmpeg (for later builds)  {'found' if shutil.which('ffmpeg') else 'not found'}")
+        from . import videos
+        vt = videos.tools()
+        print(f"  ffmpeg .................. {vt['version'] or 'not found (needed for thumbnails and previews)'}")
+        if vt["ffmpeg"]:
+            print(f"    Dahua dhav reader ..... {'yes' if vt['dhav'] else 'no'}; H.264 encoder {'yes' if vt['h264'] else 'no'}")
+        try:
+            import webview  # noqa: F401
+            print("  Desktop window .......... pywebview installed")
+        except ImportError:
+            print("  Desktop window .......... pywebview not installed (DFX opens in your browser)")
         sigs = lib.all()
         bad = [x for x in sigs if x.get('problems')]
         print(f"  Signatures .............. {len(sigs)} loaded, {len(bad)} with problems")

@@ -309,7 +309,7 @@ function content(){
   if(TAB==="clock") renderClock();
   if(TAB==="hex") renderHex();
   if(TAB==="help"){
-    C.innerHTML=`<div class="card"><h2>User Manual</h2><p>The full manual covers every ribbon button, the signature editor, output files, validation and troubleshooting. <button class="btn amber" onclick="window.open('/manual','_blank')">Open User Manual</button></p></div><div class="card"><h2>Carving modes</h2><table>
+    C.innerHTML=`<div class="card"><h2>User Manual</h2><p>The full manual covers every ribbon button, the signature editor, output files, validation and troubleshooting. <button class="btn amber" onclick="openWin('/manual','DFX User Manual')">Open User Manual</button></p></div><div class="card"><h2>Carving modes</h2><table>
      <tr><th>header_footer</th><td>From the header to the first (or last) footer within max size.</td></tr>
      <tr><th>header_length</th><td>Item size read from a field in the header (offset, size, byte order, adjust, multiplier).</td></tr>
      <tr><th>header_maxsize</th><td>Fixed amount from the header. Use for a first look at unknown formats.</td></tr>
@@ -499,7 +499,8 @@ function wire(){
   on("bSigEdit",()=>{if(!EDIT)return alert("Select a signature first.");EDIT={...EDIT,_editing:1};if(EDIT.origin==="built-in"){EDIT.validated=false}content()});
   on("bSigDel",async()=>{if(!EDIT)return alert("Select a signature first.");if(EDIT.origin!=="user")return alert("Built-in signatures can't be deleted. Copy one to make your own version.");
     if(!confirm(`Delete user signature ${EDIT.id}?`))return;await api("/api/signatures/delete",{id:EDIT.id});EDIT=null;await loadSigs();content()});
-  on("bSigExp",()=>{const data=JSON.stringify((EDIT?[EDIT]:SIGS).map(strip),null,2);
+  on("bSigExp",async()=>{const data=JSON.stringify((EDIT?[EDIT]:SIGS).map(strip),null,2);
+    if(isDesktop()){const p=await window.pywebview.api.save_text(EDIT?EDIT.id+".json":"dfx_signatures.json",data);if(p)toast("Saved "+p,"ok");return}
     const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([data],{type:"application/json"}));a.download=EDIT?EDIT.id+".json":"dfx_signatures.json";a.click()});
   on("bSigImp",()=>{const i=document.createElement("input");i.type="file";i.accept=".json";i.onchange=async()=>{
     try{let d=JSON.parse(await i.files[0].text());if(!Array.isArray(d))d=[d];let n=0,errs=[];
@@ -516,7 +517,7 @@ function wire(){
   on("bLogConv",logConversion);
   on("bLive",()=>{CK.live=!CK.live;renderClock()});
   on("bClockRep",async()=>{const d=selDvr();if(!d)return alert("Select a DVR first.");
-    try{const r=await api("/api/clock/report",{dvr_id:d.id});window.open(r.url,"_blank")}catch(e){alert(e.message)}});
+    try{const r=await api("/api/clock/report",{dvr_id:d.id});openWin(r.url,"DFX Offset Worksheet")}catch(e){alert(e.message)}});
   on("bRefresh",loadRuns);
   on("bHxEv",()=>hexOpen("evidence","",0));
   on("bHxFile",()=>pickFileAny("Open a file in the hex viewer",p=>hexOpen("file",p,0)));
@@ -548,10 +549,10 @@ function wire(){
   on("bViewHex",()=>{if(!SELITEM)return alert("Click an item in the Items table first.");
     const run=RUNS.find(r=>r.name===SELRUN);if(run&&run.source&&S.source&&run.source!==S.source.path)return alert(`This run was carved from ${run.source}. Select that evidence on the Home tab first.`);
     const a=Number(SELITEM.start);hexOpen("evidence","",a,{a,b:a+Math.min(Number(SELITEM.length),65536)});HX.sel={a,b:a}});
-  on("bReport",()=>{if(!SELRUN)return alert("Select a run.");window.open("/runs/"+encodeURIComponent(SELRUN)+"/report.html","_blank")});
-  on("bRebuild",async()=>{if(!SELRUN)return alert("Select a run.");try{await api("/api/report",{run:SELRUN});window.open("/runs/"+encodeURIComponent(SELRUN)+"/report.html","_blank")}catch(e){alert(e.message)}});
+  on("bReport",()=>{if(!SELRUN)return alert("Select a run.");openWin("/runs/"+encodeURIComponent(SELRUN)+"/report.html","DFX Report")});
+  on("bRebuild",async()=>{if(!SELRUN)return alert("Select a run.");try{await api("/api/report",{run:SELRUN});openWin("/runs/"+encodeURIComponent(SELRUN)+"/report.html","DFX Report")}catch(e){alert(e.message)}});
   on("bOpenRun",()=>{if(!SELRUN)return alert("Select a run.");api("/api/open",{run:SELRUN}).catch(e=>alert(e.message))});
-  on("bManual",()=>window.open("/manual","_blank"));
+  on("bManual",()=>openWin("/manual","DFX User Manual"));
   on("bAbout",()=>modal("About",`<p><b>DVR Forensic Extractor</b> ${esc(S.version_label||S.version)}</p><p class="muted">Versions: <b>Year.Month.Release.Build</b> is a pre-release build (e.g. 2026.11.1.12); <b>Year.Month.Release</b> is an official release, numbered by the month it is published (e.g. 2026.12.1).</p><p>Copyright (c) 2026 Christopher A. Tankelewicz (ThinkTank4n6). MIT License.</p><p><b>Early development build &mdash; not yet tested on real DVR evidence. Do not use for casework.</b></p><p class="muted">Provided without warranty. Validate every signature and every release against known test data before relying on results.</p>`,[["Close",closeModal,"amber"]]));
 }
 function parseOff(v){v=(v||"").trim();if(!v)return 0;return v.toLowerCase().startsWith("0x")?parseInt(v,16):Number(v.replace(/,/g,""))}
@@ -736,9 +737,14 @@ function dvrDialog(d,withOffset){
 let toastT=null;
 function toast(msg,kind){const t=$("#toast");t.textContent=msg;t.className="toast show "+(kind||"");clearTimeout(toastT);toastT=setTimeout(()=>t.classList.remove("show"),7000)}
 
+/* ---------------- desktop window (pywebview) helpers ---------------- */
+const isDesktop=()=>!!(window.pywebview&&window.pywebview.api);
+function openWin(url,title){if(isDesktop())return window.pywebview.api.open_window(url,title||"DFX").catch(e=>alert(e.message||e));window.open(url,"_blank")}
+
 /* ---------------- native Open dialog (falls back to the built-in browser) ---------------- */
 let NATIVE_OK=true;
 async function pickNative(mode,title){
+  if(isDesktop()){try{return await window.pywebview.api.pick(mode,title||"")}catch(e){return null}}
   if(!NATIVE_OK)return null;
   try{const r=await api("/api/pick",{mode,title});
     if(r.error){NATIVE_OK=false;return null}
@@ -923,7 +929,7 @@ function wireValidate(){
   $("#vRun").onclick=async()=>{keep();
     try{await api("/api/validate",{signature_id:VAL.sigId,known_files:VAL.known,test_image:VAL.test,negative_image:VAL.neg,allow_other:VAL.allow});
       toast("Validation started - progress is in the status bar","ok");setTimeout(content,300)}catch(e){$("#vErr").textContent=e.message}};
-  document.querySelectorAll("[data-vrep]").forEach(b=>b.onclick=()=>window.open("/validation/"+encodeURIComponent(b.dataset.vrep)+"/report.html","_blank"));
+  document.querySelectorAll("[data-vrep]").forEach(b=>b.onclick=()=>openWin("/validation/"+encodeURIComponent(b.dataset.vrep)+"/report.html","DFX Validation Report"));
   document.querySelectorAll("[data-vmark]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Mark this signature VALIDATED for this version of DFX?\n\nThe record and report are linked to the signature. Changing the signature later clears it."))return;
     try{const sg=await api("/api/validate/mark",{name:b.dataset.vmark});await loadSigs();toast(`${sg.name} marked validated`,"ok");content()}

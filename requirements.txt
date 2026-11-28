@@ -1,3 +1,5 @@
 # No required packages - DFX runs on the Python 3.11+ standard library.
 # Optional:
+#   pywebview       the DFX desktop window (without it, DFX opens in your browser)
+#   ffmpeg          (a program, not a package) thumbnails and playable previews
 #   pytest          running the test suite

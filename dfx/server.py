@@ -476,7 +476,7 @@ class App:
         with self._lock:
             job = json.loads(json.dumps(self.job))
         from . import version_label, IS_PRERELEASE
-        return {"app": APP_NAME, "version": __version__, "version_label": version_label(),
+        return {"app": APP_NAME, "mode": getattr(self, "mode", "browser"), "version": __version__, "version_label": version_label(),
                 "prerelease": IS_PRERELEASE, "case": self.case,
                 "source": self.source, "evidence_hash": self.evidence_hash, "job": job,
                 "platform": sys.platform}
@@ -733,10 +733,15 @@ def make_handler(app: App, port: int):
     return H
 
 
-def serve(port: int = DEFAULT_PORT, open_browser: bool = True):
+def make_server(port: int = DEFAULT_PORT):
+    """(httpd, app) bound to 127.0.0.1:port. Raises OSError if the port is taken."""
     app = App()
+    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port)), app
+
+
+def serve(port: int = DEFAULT_PORT, open_browser: bool = True):
     try:
-        httpd = ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port))
+        httpd, app = make_server(port)
     except OSError as e:
         print(f"{APP_NAME} could not start on port {port}: {e.strerror or e}.\n"
               f"DFX may already be running - open http://127.0.0.1:{port}/ - "

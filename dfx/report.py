@@ -114,7 +114,7 @@ def build_report(run_dir: str | Path, case: dict | None = None, evidence_hash: d
         f"<td class='num'>{int(r['length']):,}<br><span class='small'>{_h(r.get('bounded', ''))}</span></td><td>{_h(r['status'])}</td>"
         f"<td>{_h(r['frames'] if r['frames'] != '0' else '')}</td><td>{_h(r['channels'])}</td>"
         + _times(r) +
-        f"<td class='mono small'>{_h(r['file'])}<br>MD5 {_h(r['md5'])}<br>SHA-256 {_h(r['sha256'])}</td>"
+        f"<td class='mono small'>{_h(r['file'])}<br>MD5 {_h(r['md5'])}<br>SHA-1 {_h(r.get('sha1', ''))}<br>SHA-256 {_h(r['sha256'])}</td>"
         f"<td class='small'>{_h(r['notes'])}</td></tr>" for r in rows)
 
     if clock:

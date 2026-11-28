@@ -88,3 +88,42 @@ def build_image(dirpath: Path) -> dict:
     path = dirpath / "dvr_test.img"
     path.write_bytes(bytes(img))
     return {"image": path, "truth": truth, "size": len(img)}
+
+
+def dhav_h264(path: Path, channel: int = 3, seconds: int = 3, start=(2026, 11, 27, 21, 30, 0)) -> bytes:
+    """A decodable Dahua-style DHAV stream: real H.264 access units wrapped in DHAV frames
+    with the 0x80 (size) and 0x81 (codec) extensions. ffmpeg's own dhav demuxer reads it
+    as H.264, which independently cross-checks DFX's DHAV layout (length at 12, ext length
+    at 22, 'dhav' + 4-byte trailer)."""
+    import re
+    raw = path.with_suffix(".h264")
+    subprocess.run(["ffmpeg", "-y", "-loglevel", "error", "-f", "lavfi", "-i",
+                    f"testsrc=size=320x240:rate=10:duration={seconds}", "-c:v", "libx264", "-g", "10", "-bf", "0",
+                    "-pix_fmt", "yuv420p", "-bsf:v", "h264_mp4toannexb", "-f", "h264", str(raw)], check=True)
+    data = raw.read_bytes()
+    starts = [m.start() for m in re.finditer(rb"\x00\x00\x00\x01", data)]
+    aus, cur = [], b""
+    for a, b in zip(starts, starts[1:] + [len(data)]):
+        cur += data[a:b]
+        if data[a + 4] & 0x1F in (1, 5):
+            aus.append(cur)
+            cur = b""
+    y, mo, d, h, mi, s0 = start
+    out = bytearray()
+    for i, au in enumerate(aus):
+        s = s0 + i // 10
+        ts = ((y - 2000) << 26) | (mo << 22) | (d << 17) | (h << 12) | ((mi + s // 60) << 6) | (s % 60)
+        ext = bytes([0x80, 0, 320 // 8, 240 // 8, 0x81, 0, 0x02, 10])
+        total = 24 + len(ext) + len(au) + 8
+        hdr = bytearray(24)
+        hdr[0:4] = b"DHAV"
+        hdr[4] = 0xFD if b"\x00\x00\x00\x01\x67" in au else 0xFC
+        hdr[6] = channel
+        hdr[8:12] = i.to_bytes(4, "little")
+        hdr[12:16] = total.to_bytes(4, "little")
+        hdr[16:20] = ts.to_bytes(4, "little")
+        hdr[22] = len(ext)
+        hdr[23] = sum(hdr[:23]) & 0xFF
+        out += bytes(hdr) + ext + au + b"dhav" + total.to_bytes(4, "little")
+    path.write_bytes(bytes(out))
+    return bytes(out)

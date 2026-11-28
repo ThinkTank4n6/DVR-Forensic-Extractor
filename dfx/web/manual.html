@@ -48,7 +48,7 @@ ol li,ul li{margin:3px 0}
 </style>
 </head>
 <body>
-<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.12</span></div></header>
+<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.13</span></div></header>
 <div class="wrap">
 <nav>
  <b>Getting started</b>
@@ -124,6 +124,7 @@ DFX has only been tested against synthetic test images, not drives or exports fr
 <tr><th>Item</th><th>Needed?</th><th>Notes</th></tr>
 <tr><td>Windows 10/11 (64-bit)</td><td>Yes</td><td>Physical drive reading is Windows-only. Image files also work on macOS/Linux.</td></tr>
 <tr><td>Python 3.11 or newer</td><td>Yes (source version)</td><td>Not needed for the <code>DFX.exe</code> release build.</td></tr>
+<tr><td>Microsoft Edge WebView2</td><td>Yes (built into Windows 10/11)</td><td>Draws the DFX window.</td></tr>
 <tr><td>Administrator rights</td><td>For physical drives</td><td>Windows only lets administrators open <code>\\.\PhysicalDriveN</code>.</td></tr>
 <tr><td>Hardware write blocker</td><td>Strongly recommended</td><td>DFX never writes to evidence, but a write blocker proves it.</td></tr>
 <tr><td>E01 support</td><td>Built in</td><td>E01/Ex01 (and AFF, VHD/VHDX, VMDK, QCOW, DMG) are read by the included ewfprobe. Nothing to install.</td></tr>
@@ -131,12 +132,13 @@ DFX has only been tested against synthetic test images, not drives or exports fr
 </table>
 <h3>Start the program</h3>
 <ol>
- <li><b>Source version:</b> double-click <code>run_dfx.bat</code>, or right-click it and choose <b>Run as administrator</b> to read physical drives.<br>
-     <b>Release build:</b> double-click <code>DFX.exe</code>, or run it as administrator.</li>
- <li>A console window opens showing <code>running at http://127.0.0.1:8788/</code>, and your browser opens DFX.</li>
- <li>Keep the console window open while you work. Closing it stops DFX.</li>
+ <li><b>Release build:</b> double-click <b>DFX.exe</b>, or right-click it and choose <b>Run as administrator</b> to read physical drives. DFX opens in its own window.<br>
+     <b>Source version:</b> double-click <code>run_dfx.bat</code> (needs <code>pip install pywebview</code> for the window; without it DFX opens in your browser).</li>
+ <li>Reports, the manual and worksheets open in their own windows. Closing the main window closes DFX.</li>
+ <li>Starting DFX again while it's open shows <b>already open</b>; use the window on the taskbar. Errors the window can't show are written to <code>%APPDATA%\DFX\dfx.log</code>.</li>
 </ol>
-<div class="tip">DFX runs only on your own computer (<code>127.0.0.1</code>). Other computers on the network can't reach it. It uses port <b>8788</b> so it can run alongside FME on 8787.</div>
+<p><b>DFX-cli.exe</b> is the command-line version of the same program (<code>doctor</code>, <code>carve</code>, <code>hash</code>, <code>drives</code>). <code>DFX-cli.exe gui --browser</code> opens DFX in your web browser instead of its own window.</p>
+<div class="tip">Behind its window, DFX runs a small server that only this computer can reach (<code>127.0.0.1</code>, port <b>8788</b>, so it can run alongside FME on 8787). It stops when the DFX window closes.</div>
 <h3>Check the installation</h3>
 <pre><code>python -m dfx doctor</code></pre>
 <p>This shows the Python version, whether E01 support and ffmpeg were found, how many signatures loaded, and where your settings are stored.</p>
@@ -643,7 +645,8 @@ python -m dfx doctor</code></pre>
 <tr><td>"… is a later segment; open the .E01 file of the set"</td><td>Choose the <code>.E01</code>; DFX finds the other segments next to it.</td></tr>
 <tr><td>"… is encrypted; DFX can't open encrypted images yet"</td><td>Decrypt or convert the image first.</td></tr>
 <tr><td>"made by an older version of DFX" / "length judge changed" on Resume</td><td>Runs can't be resumed across DFX updates. Start a new scan.</td></tr>
-<tr><td>Browser shows "can't reach this page"</td><td>The console window was closed. Start DFX again.</td></tr>
+<tr><td>DFX.exe shows "window could not open"</td><td>The Microsoft Edge WebView2 Runtime is missing (rare on Windows 10/11). Install it from Microsoft, or use <code>DFX-cli.exe gui --browser</code>. Details are written to <code>%APPDATA%\DFX\dfx.log</code>.</td></tr>
+<tr><td>Browser shows "can't reach this page" (browser mode)</td><td>The DFX-cli console window was closed. Start it again.</td></tr>
 <tr><td>The Windows Open dialog doesn't appear (DFX's own browser opens instead)</td><td>Python was installed without Tcl/Tk. Re-run the Python installer, choose <b>Modify</b>, and tick <b>tcl/tk and IDLE</b>. The release build (DFX.exe) includes it.</td></tr>
 <tr><td>"could not start on port 8788"</td><td>Another DFX (or another program) is using the port. Open <code>http://127.0.0.1:8788/</code> to use the running copy, or start with <code>--port 8790</code>.</td></tr>
 <tr><td>"can't change the evidence while a … job is running"</td><td>Wait for the job, or click <span class="btn">Cancel Job</span> on the Home tab.</td></tr>
