@@ -29,7 +29,7 @@ import platform
 import sys
 from pathlib import Path
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, audit
 from .carve import Carver, CarveOptions
 from .carve.signatures import clean_for_record, normalize
 from .source import open_source, hash_source
@@ -73,9 +73,42 @@ def _prefix_sha(path: Path) -> str:
         return hashlib.sha256(f.read(PREFIX)).hexdigest()
 
 
+def compare_runs(prev: dict, new: dict) -> dict:
+    """Regression check between two runs of the same validation: did this DFX version
+    produce exactly the same results as the earlier one?"""
+    diffs = []
+    if prev.get("signature_id") != new.get("signature_id"):
+        diffs.append("different signature")
+    if prev["test_image"]["sha256"] != new["test_image"]["sha256"]:
+        diffs.append("the test image is not the same (SHA-256 differs)")
+    pk = {k["sha256"]: k for k in prev["known_files"]}
+    nk = {k["sha256"]: k for k in new["known_files"]}
+    if set(pk) != set(nk):
+        diffs.append("the known files are not the same set (by SHA-256)")
+    for sha in sorted(set(pk) & set(nk)):
+        a, b = pk[sha], nk[sha]
+        if (a["status"], a["offset"]) != (b["status"], b["offset"]):
+            diffs.append(f"{b['name']}: was {a['status']} at {_off(a['offset']) or '-'}, "
+                         f"now {b['status']} at {_off(b['offset']) or '-'}")
+    pu = sorted((u["offset"], u["sha256"]) for u in prev["unexpected"])
+    nu = sorted((u["offset"], u["sha256"]) for u in new["unexpected"])
+    if pu != nu:
+        diffs.append(f"unexpected items changed: {len(pu)} before, {len(nu)} now")
+    pn, nn = (prev.get("negative") or {}), (new.get("negative") or {})
+    if pn.get("sha256") != nn.get("sha256") or pn.get("items") != nn.get("items"):
+        diffs.append("negative control changed")
+    if prev["verdict"] != new["verdict"]:
+        diffs.append(f"verdict changed from {prev['verdict']} to {new['verdict']}")
+    return {"previous_version": prev["tool"]["version"], "previous_finished": prev["finished"],
+            "previous_definition_sha256": prev["definition_sha256"],
+            "definition_changed": prev["definition_sha256"] != new["definition_sha256"],
+            "previous_report_sha256": prev.get("report_sha256", ""),
+            "identical": not diffs, "differences": diffs}
+
+
 def run_validation(sig: dict, known_files: list[str], test_image: str, out_dir: str | Path,
                    negative_image: str = "", allow_other: bool = False, case: dict | None = None,
-                   log=None, progress=None, cancel=None) -> dict:
+                   log=None, progress=None, cancel=None, previous: dict | None = None) -> dict:
     log = log or (lambda m: None)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
@@ -189,6 +222,9 @@ def run_validation(sig: dict, known_files: list[str], test_image: str, out_dir: 
         "negative": negative,
         "read_errors": t_stats.read_errors,
     }
+    if previous:
+        record["regression"] = compare_runs(previous, record)
+    record["audit"] = audit.pin(case["folder"]) if (case or {}).get("folder") else None
     (out / "validation.json").write_text(json.dumps(record, indent=2), encoding="utf-8")
     write_report(record, out / "validation_report.html")
     record["report"] = str(out / "validation_report.html")
@@ -205,6 +241,20 @@ def _h(x) -> str:
 
 def _off(v) -> str:
     return "" if v is None else f"0x{v:X}"
+
+
+def _regression_html(g: dict | None) -> str:
+    if not g:
+        return ""
+    head = ("<h2>Re-validation (regression check)</h2><table class='kv'>"
+            f"<tr><th>Compared with</th><td>run finished {_h(g['previous_finished'])} with DFX {_h(g['previous_version'])} "
+            f"(report SHA-256 <span class='mono'>{_h(g['previous_report_sha256'])}</span>)</td></tr>"
+            f"<tr><th>Signature definition</th><td>{'changed since then' if g['definition_changed'] else 'identical'}</td></tr>")
+    if g["identical"]:
+        return head + ("<tr><th>Result</th><td class='ok'>Identical: same files recovered at the same offsets, "
+                       "same unexpected items, same negative control, same verdict.</td></tr></table>")
+    return head + ("<tr><th>Result</th><td class='bad'>DIFFERENT from the earlier run</td></tr></table><ul>"
+                   + "".join(f"<li>{_h(d)}</li>" for d in g["differences"]) + "</ul>")
 
 
 def write_report(r: dict, path: Path) -> Path:
@@ -256,8 +306,10 @@ pre{{background:#f6f7f9;padding:10px;font-size:11px;overflow:auto}}
 <h2>Unexpected items ({len(r['unexpected'])})</h2>
 {'<p>None.</p>' if not r['unexpected'] else '<table><tr><th>#</th><th>Offset</th><th>Length</th><th>Length is</th><th>SHA-256</th><th>Notes</th></tr>' + urows + '</table>'}
 <h2>Negative control</h2>{neg_html}
+{_regression_html(r.get('regression'))}
 <h2>Vendored components</h2><p>{', '.join(f"{_h(v['name'])} {_h(v['version'])} ({'byte-identical' if v['ok'] else 'CHANGED'})" for v in r['tool']['vendored'])}</p>
 <h2>Signature definition tested</h2><pre>{_h(json.dumps(r['signature'], indent=2))}</pre>
+{audit.html_section(r.get('audit'))}
 </body></html>"""
     Path(path).write_text(doc, encoding="utf-8")
     return Path(path)

@@ -293,7 +293,7 @@ function content(){
      </table><p class="muted">Unvalidated signatures are flagged in the report. Dahua DHAV is off by default until you validate it.</p></div>`;
   }
   if(TAB==="sigs"){
-    C.innerHTML=(VAL.open?validateCard():"")+(LRN.open?learnerCard():"")+`<div class="card"><h2>Signature library</h2>
+    C.innerHTML=(VAL.open?validateCard()+registryCard():"")+(LRN.open?learnerCard():"")+`<div class="card"><h2>Signature library</h2>
      <table id="sigTable"><tr><th>Name</th><th>ID</th><th>Mode</th><th>Header</th><th>Footer</th><th>Max size</th><th>Validated</th><th>Source</th></tr>
      ${SIGS.map(s=>`<tr class="click ${EDIT&&EDIT.id===s.id?'sel':''}" data-id="${esc(s.id)}"><td>${esc(s.name)}</td><td class="mono">${esc(s.id)}</td><td>${esc(s.mode)}</td>
        <td class="mono">${esc(s.header)}</td><td class="mono">${esc(s.footer)}</td><td>${fmt(s.max_size)}</td>
@@ -894,8 +894,28 @@ function wireLearner(){
 
 
 /* ---------------- validation ---------------- */
-const VAL={open:false,sigId:"",known:[],test:"",neg:"",allow:false,list:[]};
-async function loadValidations(){try{VAL.list=await api("/api/validations")}catch(e){VAL.list=[]}}
+const VAL={open:false,sigId:"",known:[],test:"",neg:"",allow:false,list:[],reg:[],share:""};
+async function loadValidations(){try{VAL.list=await api("/api/validations")}catch(e){VAL.list=[]}
+  try{VAL.reg=await api("/api/registry")}catch(e){VAL.reg=[]}}
+const REG_PILL={"current":"ok","older-dfx":"n","failed":"no","definition-changed":"n","invalid":"no"};
+function shareForm(v){return `<tr><td colspan=7><div class="form" style="background:var(--panel2,#f4f6f8);padding:8px">
+  <b style="grid-column:1/-1">Share as a registry record: hashes and the report only, no video and no file paths</b>
+  <label>Recorder make</label><input id="rMake" placeholder="e.g. Dahua (or unknown)">
+  <label>Model</label><input id="rModel" placeholder="from the label or System Info (or unknown)">
+  <label>Firmware</label><input id="rFw" placeholder="from System Info (or unknown)">
+  <label>Test data came from</label><select id="rSrc"><option value="">choose&hellip;</option><option>recorder export</option><option>raw recorder drive</option><option>unknown</option></select>
+  <label>Notes</label><input id="rNotes" placeholder="e.g. 3 installer test clips received by email">
+  <div style="grid-column:1/-1" class="row"><button class="btn amber" id="rGo" data-name="${esc(v.name)}">Create Record</button><button class="btn" id="rCancel">Cancel</button></div></div></td></tr>`}
+function registryCard(){
+  const rows=VAL.reg.flatMap(g=>g.records.map(r=>`<tr><td class="mono">${esc(r.signature_id||g.signature_id)}</td>
+    <td><span class="pill ${REG_PILL[r.status]}" title="${esc(r.problem||"")}">${esc(r.status_text)}</span></td>
+    <td>${esc(r.recorder)}</td><td>${esc(r.source_type)}</td><td>${r.known_files}${r.negative?" + negative":""}</td>
+    <td>DFX ${esc(r.dfx_version)}<div class="muted">${esc(r.finished)}</div></td><td>${esc(r.examiner)} ${esc(r.agency)}<div class="muted">${esc(r.where)}</div></td>
+    <td>${r.problem&&r.problem.includes("report file missing")?"":`<button class="btn" data-rrep="${esc(r.report_file)}">Report</button>`}</td></tr>`)).join("");
+  return `<div class="card"><h2>Validation registry</h2>
+   <p class="muted">Shared validation records: built-in ones ship with DFX; ones you create are kept on this computer (<span class="mono">%APPDATA%\\DFX\\validations</span>) until you add them to the GitHub repository. A record is evidence to weigh, not a switch: it applies to the recorder and source it names, and only to the exact signature definition and DFX version it lists.</p>
+   <table><tr><th>Signature</th><th>Status</th><th>Recorder</th><th>Test data</th><th>Known files</th><th>Run with</th><th>By</th><th></th></tr>
+   ${rows||'<tr><td colspan=8 class="muted">No records yet</td></tr>'}</table></div>`}
 function validateCard(){
   const running=S.job&&S.job.running&&S.job.type==="validate";
   return `<div class="card"><h2>Validate a signature</h2>
@@ -914,8 +934,9 @@ function validateCard(){
    ${VAL.list.map(v=>`<tr><td class="mono">${esc(v.signature_id)}</td><td>${esc(v.finished)}</td>
      <td>${v.verdict==="PASS"?'<span class="pill ok">PASS</span>':`<span class="pill no" title="${esc(v.failures.join("; "))}">FAIL</span>`}</td>
      <td>${v.recovered} of ${v.known}</td><td>${v.unexpected}</td><td>${v.negative===null||v.negative===undefined?"&mdash;":v.negative}</td>
-     <td><button class="btn" data-vrep="${esc(v.name)}">Report</button> ${v.verdict!=="PASS"?"":(()=>{const sg=SIGS.find(x=>x.id===v.signature_id);
-       return sg&&sg.validated&&sg.validation&&String(sg.validation.report).includes(v.name)?'<span class="pill ok">marked validated</span>':`<button class="btn amber" data-vmark="${esc(v.name)}">Mark Validated</button>`})()}</td></tr>`).join("")||'<tr><td colspan=7 class="muted">None yet</td></tr>'}</table>
+     <td><button class="btn" data-vrep="${esc(v.name)}">Report</button> <button class="btn" data-vrerun="${esc(v.name)}" ${running?"disabled":""} title="Run this validation again with the signature as it is now and this DFX version, and compare">Re-validate</button> <button class="btn" data-vshare="${esc(v.name)}">Share&hellip;</button> ${v.verdict!=="PASS"?"":(()=>{const sg=SIGS.find(x=>x.id===v.signature_id);
+       return sg&&sg.validated&&sg.validation&&String(sg.validation.report).includes(v.name)?'<span class="pill ok">marked validated</span>':`<button class="btn amber" data-vmark="${esc(v.name)}">Mark Validated</button>`})()}
+       ${v.regression?(v.regression.identical?'<div><span class="pill ok">identical to earlier run</span></div>':`<div><span class="pill no" title="${esc(v.regression.differences.join("; "))}">differs from earlier run</span></div>`):""}</td></tr>${VAL.share===v.name?shareForm(v):""}`).join("")||'<tr><td colspan=7 class="muted">None yet</td></tr>'}</table>
    <div class="err" id="vErr"></div></div>`;
 }
 function wireValidate(){
@@ -930,6 +951,17 @@ function wireValidate(){
     try{await api("/api/validate",{signature_id:VAL.sigId,known_files:VAL.known,test_image:VAL.test,negative_image:VAL.neg,allow_other:VAL.allow});
       toast("Validation started - progress is in the status bar","ok");setTimeout(content,300)}catch(e){$("#vErr").textContent=e.message}};
   document.querySelectorAll("[data-vrep]").forEach(b=>b.onclick=()=>openWin("/validation/"+encodeURIComponent(b.dataset.vrep)+"/report.html","DFX Validation Report"));
+  document.querySelectorAll("[data-vrerun]").forEach(b=>b.onclick=async()=>{
+    try{await api("/api/validate/rerun",{name:b.dataset.vrerun});toast("Re-validation started - progress is in the status bar","ok");setTimeout(content,300)}
+    catch(e){$("#vErr").textContent=e.message}});
+  document.querySelectorAll("[data-vshare]").forEach(b=>b.onclick=()=>{keep();VAL.share=VAL.share===b.dataset.vshare?"":b.dataset.vshare;content()});
+  document.querySelectorAll("[data-rrep]").forEach(b=>b.onclick=()=>openWin("/registry/report.html?file="+encodeURIComponent(b.dataset.rrep),"DFX Validation Record"));
+  if($("#rCancel"))$("#rCancel").onclick=()=>{VAL.share="";content()};
+  if($("#rGo"))$("#rGo").onclick=async()=>{
+    try{const r=await api("/api/validate/export",{name:$("#rGo").dataset.name,make:$("#rMake").value,model:$("#rModel").value,
+        firmware:$("#rFw").value,source_type:$("#rSrc").value,notes:$("#rNotes").value});
+      VAL.share="";await loadValidations();toast("Registry record created: "+r.file,"ok");content()}
+    catch(e){$("#vErr").textContent=e.message}};
   document.querySelectorAll("[data-vmark]").forEach(b=>b.onclick=async()=>{
     if(!confirm("Mark this signature VALIDATED for this version of DFX?\n\nThe record and report are linked to the signature. Changing the signature later clears it."))return;
     try{const sg=await api("/api/validate/mark",{name:b.dataset.vmark});await loadSigs();toast(`${sg.name} marked validated`,"ok");content()}

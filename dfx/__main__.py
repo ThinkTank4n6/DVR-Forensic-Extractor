@@ -52,7 +52,55 @@ def main(argv=None):
     pk = sub.add_parser("pick", help="(used by the GUI) show a native Open dialog, print JSON")
     pk.add_argument("mode", choices=["file", "files", "folder"])
     pk.add_argument("title", nargs="?", default="")
+    au = sub.add_parser("audit", help="check a case's hash-chained audit log")
+    au.add_argument("action", choices=["verify"])
+    au.add_argument("case_folder")
+    au.add_argument("--expect", action="append", default=[], metavar="SEQ:HASH",
+                    help="a position printed in a DFX report; must still be in the chain (repeatable)")
+    rg = sub.add_parser("registry", help="list and check validation registry records")
+    rg.add_argument("action", choices=["list", "verify"])
+    rg.add_argument("folder", nargs="?", default="", help="(verify) a registry folder, e.g. the repo's validations")
     a = ap.parse_args(argv)
+
+    if a.cmd == "audit":
+        from . import audit
+        v = audit.verify(a.case_folder)
+        print(f"Audit log: {v['file']}")
+        if not v["ok"]:
+            print(f"FAILED: {v['problem']}" + (f" (line {v['bad_line']})" if v["bad_line"] else ""))
+            return 2
+        print(f"OK: {v['entries']} entries, every hash and link verified")
+        print(f"Last entry: {v['head_seq']}:{v['head_hash']}")
+        rc = 0
+        for e in a.expect:
+            try:
+                seq, h = e.split(":", 1)
+                hit = audit.contains(a.case_folder, int(seq), h.strip().lower())
+            except ValueError:
+                hit = False
+            print(f"{'OK' if hit else 'NOT FOUND'}: position {e}")
+            rc = rc or (0 if hit else 3)
+        return rc
+
+    if a.cmd == "registry":
+        from . import registry
+        if a.action == "verify" and a.folder:
+            from pathlib import Path
+            recs = [registry.check_record(p) for p in sorted(Path(a.folder).glob("*/*.json"))]
+        else:
+            recs = registry.load_all()
+        bad = 0
+        for r in recs:
+            rec = r.get("recorder") or {}
+            line = (f"{r.get('signature_id', '?'):<14} {r.get('verdict', '?'):<4} DFX {r.get('dfx_version', '?'):<14} "
+                    f"{rec.get('make', '')} {rec.get('model', '')} fw {rec.get('firmware', '')} "
+                    f"[{rec.get('source_type', '')}]  {r.get('file')}")
+            if r.get("problem"):
+                bad += 1
+                line += f"\n    PROBLEM: {r['problem']}"
+            print(line)
+        print(f"{len(recs)} record(s), {bad} with problems")
+        return 2 if bad else 0
 
     if a.cmd in (None, "gui"):
         port = getattr(a, "port", DEFAULT_PORT)

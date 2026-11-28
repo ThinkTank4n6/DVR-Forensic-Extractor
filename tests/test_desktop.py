@@ -156,3 +156,16 @@ def test_old_pywebview_constants_still_work():
         OPEN_DIALOG, FOLDER_DIALOG, SAVE_DIALOG = 1, 2, 3
     assert desktop._dialog_kind(Old, "folder") == 2 and desktop._dialog_kind(Old, "file") == 1
     assert desktop._save_kind(Old) == 3
+
+
+def test_port_cannot_be_shared(tmp_path, monkeypatch):
+    """A second server on a port in use must fail (Windows SO_REUSEADDR would allow it)."""
+    monkeypatch.setenv("APPDATA", str(tmp_path))
+    from dfx.server import make_server
+    port = _free_port()
+    httpd, _ = make_server(port)
+    try:
+        with pytest.raises(OSError):
+            make_server(port)
+    finally:
+        httpd.server_close()

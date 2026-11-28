@@ -4,7 +4,7 @@
 > **New project — not yet tested on real DVR evidence.**
 > This is an early development build. It has only been tested against synthetic test images, not against drives or exports from real DVR/NVR recorders. Every built-in signature is unvalidated, and the Dahua DHAV offsets are partly unconfirmed. **Do not use it for casework** or rely on its results until it has been validated against known test data from real recorders.
 
-**Version 2026.11.1.13 (pre-release build 13) — desktop program — Build 2: signature learner + hex viewer — Build 1 + E01 built in (ewfprobe) + mediacarve length judge**
+**Version 2026.11.1.14 (pre-release build 14) — Build 2: signature learner + hex viewer — Build 1 + E01 built in (ewfprobe) + mediacarve length judge**
 
 The full User Manual is built into the program (ribbon → **User Manual**) and is also at [`dfx/web/manual.html`](dfx/web/manual.html).
 
@@ -55,6 +55,13 @@ Copyright (c) 2026 Christopher A. Tankelewicz (ThinkTank4n6). MIT License, provi
 * **Hex viewer (read-only):** browse evidence or any file, find hex/text, see what selected bytes mean (integers, Unix/Dahua/FILETIME times), build a signature by marking header, length field and footer, and **Follow Length** to check the length field lands on the next header. **View in Hex** from Results.
 * **Windows Open dialog:** Image File, case folder and sample files use the normal Windows dialog (the built-in browser is the fallback).
 * **Signature editor**: create, copy or edit signatures, test them on a sample file, and import or export them as JSON. Imported signatures always start out unvalidated.
+
+## Defensibility
+
+* **Case audit log:** every action is chained by SHA-256 in `case_audit.jsonl`. Reports print the chain position, and `DFX-cli.exe audit verify` checks it.
+* **Validation:** a signature passes only when known files come back byte-for-byte from a test image. **Re-validate** repeats it on each new version with a regression check.
+* **Validation registry:** shareable records (hashes and reports, no video) in `validations/`, tied to the exact signature definition, DFX version and recorder.
+* **Clean room:** see [CONTRIBUTING.md](CONTRIBUTING.md). No code or format knowledge from decompiled commercial tools.
 
 ## Run
 

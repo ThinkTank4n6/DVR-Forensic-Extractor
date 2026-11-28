@@ -10,6 +10,15 @@ Versions before v2026.11.1.12 used three parts for every build; they were all pr
 
 All builds so far are early development builds, **not yet tested on real DVR evidence**.
 
+## v2026.11.1.14 - defensibility
+- **Case audit log** (`case_audit.jsonl`): every case action is chained by SHA-256, so a changed, removed, reordered or forged entry is detected. Every report (carve, validation, clock worksheet) prints whether the chain verified and the entry number and hash at that moment. `DFX-cli.exe audit verify <case> --expect SEQ:HASH` lets anyone re-check it. If an audit entry can't be written, the action stops. An interrupted write (power loss) is kept and vouched for by a recovery entry; the case is never stuck. Older cases start a chain that pins the existing case_log.txt by hash.
+- **Re-validate:** repeats a saved validation with the current signature and DFX version and adds a regression check: same files at the same offsets, same unexpected items, same negative control, same verdict. Moved inputs are named; changed inputs are caught by hash.
+- **Validation registry:** **Share...** turns a validation into a record (hashes, sizes, results and the full report; no video, no paths) naming the recorder make, model, firmware and whether the data was a recorder export or a raw recorder drive. Records are self-hashed and checked against their report. They show as current / older DFX / definition changed / FAIL / invalid in the Validate panel and in every carve report. They never mark a signature validated by themselves. Shipped records live in `validations/` (bundled into DFX.exe, `-text` in .gitattributes so hashes survive Windows checkouts); CI fails if any record fails its check. `DFX-cli.exe registry list|verify`.
+- **Fixed (Windows):** DFX's server could share its port with another program. Python sets SO_REUSEADDR, which on Windows lets a second program bind a port already in use, so the "DFX is already open" and "port used by another program" checks never fired. DFX now binds with SO_EXCLUSIVEADDRUSE. Found by GitHub's Windows test run.
+- Test Cases now reports every Python version even when one fails (no fail-fast).
+- **CONTRIBUTING.md** clean-room rule and sign-off, plus a pull request checklist.
+- Not included on purpose: the multi-core search. It is speed, not defensibility, and needs boundary tests on real data first.
+
 ## v2026.11.1.13 - desktop program
 - **DFX is a desktop program.** `DFX.exe` opens in its own window (pywebview / Microsoft Edge WebView2): no browser, address bar or tabs, with its own taskbar icon. Reports, the manual and the worksheets open in their own windows; Open/Choose-folder and Save As are native Windows dialogs. The local server runs only behind the window (127.0.0.1) and stops when the window closes. Starting DFX.exe again while it's open shows "already open" instead of a second window that would break when the first closes. Stray errors from the windowed program go to `%APPDATA%\\DFX\\dfx.log`.
 - **DFX-cli.exe** for commands (`doctor`, `carve`, `hash`, `drives`, `gui --browser`); a windowed program can't print to a console. The release smoke test uses it.

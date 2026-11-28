@@ -8,7 +8,7 @@ rem analyzed imports (--hidden-import), so their stdlib needs (bz2, lzma...) are
 cd /d "%~dp0"
 set COMMON=--noconfirm --onefile --icon packaging\dfx.ico ^
   --add-data "dfx\web;dfx\web" --add-data "dfx\carve\signatures;dfx\carve\signatures" ^
-  --add-data "dfx\vendor;dfx\vendor" --add-data "VERSION;." ^
+  --add-data "dfx\vendor;dfx\vendor" --add-data "VERSION;." --add-data "validations;validations" ^
   --paths "dfx\vendor" --hidden-import ewfprobe --hidden-import mediacarve ^
   --hidden-import tkinter --hidden-import tkinter.filedialog
 

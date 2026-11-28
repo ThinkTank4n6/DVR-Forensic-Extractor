@@ -17,7 +17,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlparse, parse_qs, unquote
 
-from . import APP_NAME, __version__, DEFAULT_PORT
+from . import APP_NAME, __version__, DEFAULT_PORT, audit
 from .source import open_source, hash_source, list_physical_drives, SourceError
 from .carve import Carver, CarveOptions, SignatureLibrary, SignatureError, check, normalize
 from .report import build_report, build_clock_report
@@ -70,11 +70,18 @@ class App:
 
     # ---------------------------------------------------------------- case
     def case_log(self, msg: str):
+        """Every case action goes to the hash-chained audit log (case_audit.jsonl) first,
+        then to the readable case_log.txt. If the audit entry can't be written the action
+        fails: an action that isn't recorded must not look as if it was."""
         line = f"{utc()} | {msg}"
         with self._lock:
             self.job["log"].append(line)
             self.job["log"] = self.job["log"][-500:]
         if self.case.get("folder"):
+            try:
+                audit.append(self.case["folder"], msg)
+            except (OSError, ValueError) as e:
+                raise RuntimeError(f"the case audit log could not be written ({e}); the action was stopped") from e
             with self._log_lock, open(Path(self.case["folder"]) / "case_log.txt", "a", encoding="utf-8") as f:
                 f.write(line + "\n")
 
@@ -101,6 +108,7 @@ class App:
         cj.write_text(json.dumps(case, indent=2), encoding="utf-8")
         self.case = case
         self._save_settings()
+        audit.start(case["folder"])
         if log:
             self.case_log(f"Case opened: {case.get('case_number', '')} at {case['folder']} "
                           f"({APP_NAME} {__version__})")
@@ -395,20 +403,78 @@ class App:
         negative = (data.get("negative_image") or "").strip()
         if not known or not test_image:
             raise ValueError("add the known files and choose the test image")
+        previous = data.get("_previous")
+        self._require_idle("start a validation")
         out = unique_dir(self._validation_dir(), f"{sig['id']}_{_dt.datetime.now().strftime('%Y%m%d_%H%M%S')}")
         out.mkdir(parents=True)
         name = out.name
         case = dict(self.case)
 
         def run():
-            self.case_log(f"Validation started: signature {sig['id']}, {len(known)} known file(s), "
-                          f"test image {test_image}" + (f", negative image {negative}" if negative else ""))
+            self.case_log(("Re-validation" if previous else "Validation") + f" started: signature {sig['id']}, "
+                          f"{len(known)} known file(s), test image {test_image}"
+                          + (f", negative image {negative}" if negative else "")
+                          + (f" (repeating {data.get('_previous_name')})" if previous else ""))
             r = run_validation(sig, known, test_image, out, negative_image=negative,
                                allow_other=bool(data.get("allow_other")), case=case, log=self.case_log,
-                               progress=lambda **kw: self._prog(**kw), cancel=self._cancel.is_set)
+                               progress=lambda **kw: self._prog(**kw), cancel=self._cancel.is_set,
+                               previous=previous)
+            if r.get("regression"):
+                g = r["regression"]
+                self.case_log(f"Re-validation of {sig['id']}: {r['verdict']}; "
+                              + ("identical to the earlier run" if g["identical"]
+                                 else "DIFFERENT from the earlier run: " + "; ".join(g["differences"])))
+            self.case_log(f"Validation record {name}: report SHA-256 {r['report_sha256']}")
             return {"validation": name, "verdict": r["verdict"]}
         self._start("validate", run)
         return name
+
+    def _validation_record(self, name: str) -> tuple[Path, dict]:
+        d = self._validation_dir() / Path(name).name
+        p = d / "validation.json"
+        if not p.exists():
+            raise ValueError("validation record not found")
+        return d, json.loads(p.read_text(encoding="utf-8"))
+
+    def revalidate(self, name: str) -> str:
+        """Run a saved validation again - same known files, test image, negative image -
+        with the signature as it is now and this DFX version, and compare the results."""
+        d, r = self._validation_record(name)
+        known = [k["path"] for k in r["known_files"]]
+        neg = (r.get("negative") or {}).get("path", "")
+        missing = [p for p in known + [r["test_image"]["path"]] + ([neg] if neg else []) if not Path(p).exists()]
+        if missing:
+            raise ValueError("these inputs of the earlier validation are no longer at the same place: "
+                             + "; ".join(missing))
+        return self.start_validation({"signature_id": r["signature_id"], "known_files": known,
+                                      "test_image": r["test_image"]["path"], "negative_image": neg,
+                                      "allow_other": r["allow_other"], "_previous": r, "_previous_name": name})
+
+    def export_record(self, data: dict) -> dict:
+        from . import registry
+        d, r = self._validation_record(data.get("name", ""))
+        out = registry.export(d, {k: data.get(k, "") for k in ("make", "model", "firmware", "source_type")},
+                              data.get("notes", ""))
+        rec = json.loads(out.read_text(encoding="utf-8"))
+        self.case_log(f"Validation {d.name} exported as registry record {out} "
+                      f"(record SHA-256 {rec['record_sha256']})")
+        return {"file": str(out), "folder": str(out.parent), "record_sha256": rec["record_sha256"]}
+
+    def registry(self) -> list[dict]:
+        from . import registry
+        from .validate import definition_sha256
+        recs = registry.load_all()
+        out = []
+        for sg in self.lib.all():
+            rows = registry.summary(sg["id"], definition_sha256(sg) if not sg.get("problems") else None, recs)
+            if rows:
+                out.append({"signature_id": sg["id"], "name": sg["name"], "records": rows})
+        known = {sg["id"] for sg in self.lib.all()}
+        orphans = [r for r in recs if r.get("signature_id") not in known]
+        if orphans:
+            out.append({"signature_id": "", "name": "(signatures not in this library)",
+                        "records": registry.summary(None, None, orphans)})
+        return out
 
     def validations(self) -> list[dict]:
         d = self._validation_dir() if self.case.get("folder") else None
@@ -423,7 +489,8 @@ class App:
                         "known": len(r["known_files"]),
                         "recovered": sum(1 for k in r["known_files"] if k["status"] == "recovered"),
                         "unexpected": len(r["unexpected"]),
-                        "negative": (r["negative"] or {}).get("items")})
+                        "negative": (r["negative"] or {}).get("items"),
+                        "regression": r.get("regression")})
         return out
 
     def mark_validated(self, name: str) -> dict:
@@ -617,6 +684,14 @@ def make_handler(app: App, port: int):
                 if u.path.startswith("/clock/") and u.path.endswith("/report.html") and app.case.get("folder"):
                     did = Path(unquote(u.path[7:-12])).name
                     return self._file(Path(app.case["folder"]) / f"clock_report_{did}.html", "text/html; charset=utf-8")
+                if u.path == "/api/registry":
+                    return self._json(app.registry())
+                if u.path == "/registry/report.html":
+                    from . import registry
+                    try:
+                        return self._file(registry.report_path(q.get("file", "")), "text/html; charset=utf-8")
+                    except ValueError:
+                        return self._json({"error": "not found"}, 404)
                 if u.path == "/api/validations":
                     return self._json(app.validations() if app.case.get("folder") else [])
                 if u.path.startswith("/validation/") and u.path.endswith("/report.html") and app.case.get("folder"):
@@ -713,6 +788,10 @@ def make_handler(app: App, port: int):
                     return self._json(native_pick(data.get("mode", "file"), data.get("title", "")))
                 if p == "/api/validate":
                     return self._json({"validation": app.start_validation(data)})
+                if p == "/api/validate/rerun":
+                    return self._json({"validation": app.revalidate(data.get("name", ""))})
+                if p == "/api/validate/export":
+                    return self._json(app.export_record(data))
                 if p == "/api/validate/mark":
                     return self._json(app.mark_validated(data.get("name", "")))
                 if p == "/api/report":
@@ -733,10 +812,25 @@ def make_handler(app: App, port: int):
     return H
 
 
+class ExclusiveServer(ThreadingHTTPServer):
+    """Owns its port outright. Python's HTTPServer sets SO_REUSEADDR, which on Windows
+    lets a SECOND program bind a port that is already in use - two servers would then
+    share 127.0.0.1:8788 and Windows would pick which one answers. Windows needs
+    SO_EXCLUSIVEADDRUSE (and no SO_REUSEADDR); elsewhere SO_REUSEADDR is safe (it only
+    allows rebinding after TIME_WAIT)."""
+    allow_reuse_address = os.name != "nt"
+
+    def server_bind(self):
+        if os.name == "nt":
+            import socket
+            self.socket.setsockopt(socket.SOL_SOCKET, getattr(socket, "SO_EXCLUSIVEADDRUSE", -5), 1)
+        super().server_bind()
+
+
 def make_server(port: int = DEFAULT_PORT):
     """(httpd, app) bound to 127.0.0.1:port. Raises OSError if the port is taken."""
     app = App()
-    return ThreadingHTTPServer(("127.0.0.1", port), make_handler(app, port)), app
+    return ExclusiveServer(("127.0.0.1", port), make_handler(app, port)), app
 
 
 def serve(port: int = DEFAULT_PORT, open_browser: bool = True):

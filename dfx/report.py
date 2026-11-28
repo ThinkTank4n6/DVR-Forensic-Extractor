@@ -7,7 +7,7 @@ import html
 import json
 from pathlib import Path
 
-from . import APP_NAME, __version__
+from . import APP_NAME, __version__, audit
 from .clock import convert, drift_fit, describe_offset
 
 
@@ -22,6 +22,30 @@ def _size(n) -> str:
             return f"{n:,.0f} {u}" if u == "B" else f"{n:,.2f} {u}"
         n /= 1024
     return str(n)
+
+
+def _registry_html(sigs: list[dict]) -> str:
+    """Shared validation records (validation registry) for each signature used."""
+    try:
+        from . import registry
+        from .validate import definition_sha256
+        recs = registry.load_all()
+    except Exception as e:  # noqa: BLE001 - the report must still be written
+        return f"<h2>Validation registry</h2><div class='warn'>Registry could not be read: {_h(e)}</div>"
+    rows = ""
+    for sg in sigs:
+        for r in registry.summary(sg["id"], definition_sha256(sg), recs):
+            rows += (f"<tr><td>{_h(sg['name'])}</td><td>{_h(r['status_text'])}</td><td>{_h(r['recorder'])}</td>"
+                     f"<td>{_h(r['source_type'])}</td><td>{r['known_files']}{' + negative control' if r['negative'] else ''}</td>"
+                     f"<td>DFX {_h(r['dfx_version'])}, {_h(r['finished'])}</td><td>{_h(r['examiner'])} {_h(r['agency'])}</td></tr>")
+    if not rows:
+        return ("<h2>Validation registry</h2><p>No shared validation records exist for the signatures used. "
+                "Their results have not been checked against known test data by any contributor.</p>")
+    return ("<h2>Validation registry</h2><p class='small sub'>Shared records of validations other examiners (or this "
+            "examiner) ran on known test data. A record applies only to the recorder and source type it names: a "
+            "recorder <i>export</i> does not show that DFX recovers video from that recorder's raw drive.</p>"
+            "<table><tr><th>Signature</th><th>Record</th><th>Recorder</th><th>Test data</th><th>Known files</th>"
+            f"<th>Run with</th><th>By</th></tr>{rows}</table>")
 
 
 def build_report(run_dir: str | Path, case: dict | None = None, evidence_hash: dict | None = None) -> Path:
@@ -170,9 +194,10 @@ th{{background:#eef1f4}} .kv th{{width:200px}} .mono{{font-family:Consolas,monos
 <tr><th>Length judge</th><td>{_h((sess.get('length_judge') or {}).get('name', 'none'))} {_h((sess.get('length_judge') or {}).get('version', ''))}</td></tr></table>
 <p class="small sub"><b>Length</b> column: <i>header</i> = the file's own header recorded the length; <i>parsed</i> = found by walking the file's structure; <i>capped</i> = the end was not confirmed, so the length is a ceiling, not a fact.</p>
 <h2>Signatures</h2><table><tr><th>Name</th><th>ID</th><th>Mode</th><th>Header</th><th>Footer</th><th>Validated</th><th>Items</th></tr>{sig_rows}</table>
-{clock_html}<h2>Items</h2><table><tr><th>#</th><th>Signature</th><th>Offset</th><th>Offset (dec)</th><th>Length</th><th>Status</th><th>Frames</th><th>Ch</th><th>First time (device{" / actual" if clock else ""})</th><th>Last time (device{" / actual" if clock else ""})</th><th>File / hashes</th><th>Notes</th></tr>{item_rows or '<tr><td colspan=12>No items</td></tr>'}</table>
+{_registry_html(sess["signatures"])}{clock_html}<h2>Items</h2><table><tr><th>#</th><th>Signature</th><th>Offset</th><th>Offset (dec)</th><th>Length</th><th>Status</th><th>Frames</th><th>Ch</th><th>First time (device{" / actual" if clock else ""})</th><th>Last time (device{" / actual" if clock else ""})</th><th>File / hashes</th><th>Notes</th></tr>{item_rows or '<tr><td colspan=12>No items</td></tr>'}</table>
 <p class="small sub">Device times are shown exactly as recorded by the recorder, with no time-zone or clock-offset correction.</p>
 <h2>Signature definitions used</h2><pre>{sigs_json}</pre>
+{audit.html_section(audit.pin(case["folder"]) if case.get("folder") else None)}
 </body></html>"""
     out = run / "report.html"
     out.write_text(doc, encoding="utf-8")
@@ -230,6 +255,7 @@ th{{background:#eef1f4}} .kv th{{width:210px}} .mono{{font-family:Consolas,monos
 <h2>Time conversions</h2><table><tr><th>Event</th><th>Direction</th><th>DVR time</th><th>Actual time</th><th>Offset used</th><th>Method / notes</th><th>Recorded</th></tr>
 {crow or '<tr><td colspan=7>None logged</td></tr>'}</table>
 <p class="small sub">Times are local wall-clock times as displayed. Daylight-saving checks use the examining workstation's time zone.</p>
+{audit.html_section(audit.pin(case["folder"]) if case.get("folder") else None)}
 </body></html>"""
     out = Path(out_path)
     out.write_text(doc, encoding="utf-8")

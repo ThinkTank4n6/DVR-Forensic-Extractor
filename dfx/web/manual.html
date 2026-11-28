@@ -48,7 +48,7 @@ ol li,ul li{margin:3px 0}
 </style>
 </head>
 <body>
-<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.13</span></div></header>
+<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.14</span></div></header>
 <div class="wrap">
 <nav>
  <b>Getting started</b>
@@ -83,6 +83,8 @@ ol li,ul li{margin:3px 0}
  <a href="#cli">Command line</a>
  <b>Forensic practice</b>
  <a href="#validate">Validating signatures</a>
+ <a href="#registry">Re-validate &amp; registry</a>
+ <a href="#audit">Case audit log</a>
  <a href="#evidence">Evidence handling</a>
  <a href="#time">Device times</a>
  <b>Help</b>
@@ -573,7 +575,9 @@ python -m dfx carve   SOURCE OUT_DIR [--sig ID ...] [--all] [--dry-run] [--align
 python -m dfx hash    SOURCE
 python -m dfx sigs    [--check FILE.json]
 python -m dfx drives
-python -m dfx doctor</code></pre>
+python -m dfx doctor
+python -m dfx audit verify CASE_FOLDER [--expect SEQ:HASH ...]
+python -m dfx registry list | verify [FOLDER]</code></pre>
 <table>
 <tr><th>Example</th><th>Does</th></tr>
 <tr><td><code>python -m dfx carve E:\img\dvr.001 D:\cases\123\carve1 --dry-run</code></td><td>Dry run with the default (enabled) signatures</td></tr>
@@ -581,7 +585,7 @@ python -m dfx doctor</code></pre>
 <tr><td><code>python -m dfx carve E:\img\dvr.E01 D:\cases\123\c1 --resume</code></td><td>Resume an interrupted command-line run</td></tr>
 <tr><td><code>python -m dfx sigs --check my_sigs.json</code></td><td>Check a signature file for errors</td></tr>
 </table>
-<p>The release build uses <code>DFX.exe</code> in place of <code>python -m dfx</code>.</p>
+<p>The release build uses <code>DFX-cli.exe</code> in place of <code>python -m dfx</code>.</p>
 
 <h2 id="validate">Validating signatures</h2>
 <p>A signature should be marked <b>Validated</b> only when you can show it works on data whose contents you already know. DFX never marks a signature validated by itself.</p>
@@ -625,6 +629,36 @@ python -m dfx doctor</code></pre>
  <li>Record the DFX version, signature JSON, image hash and results (the Forensic Tool Validator can hold this), then tick <b>Validated</b> and note the test in <b>Notes</b>.</li>
  <li>Repeat after any change to the signature or any new DFX version.</li>
 </ol>
+
+<h2 id="registry">Re-validate &amp; the validation registry</h2>
+<p><b>Re-validate</b> (Signatures &rsaquo; Validate, on any validation record) runs the same validation again: the same known files, test image and negative image, with the signature as it is now and the DFX version you're running. The new report adds a <b>regression check</b> against the earlier run: whether the same files were recovered at the same offsets, with the same unexpected items, the same negative control and the same verdict. Run it after every DFX update. A validation counts only for the DFX version it was run with.</p>
+<p>If an input file has moved, Re-validate says which one. If a file at the same path has different contents, the regression check reports it from the hashes.</p>
+<p><b>Share&hellip;</b> turns a validation into a <b>registry record</b>: hashes, sizes and results, with no video and no file paths, plus the full report. You enter the recorder's make, model and firmware (use <i>unknown</i> rather than guess) and where the test data came from:</p>
+<table><tr><th>Test data</th><th>What a PASS shows</th></tr>
+<tr><td>recorder export</td><td>DFX recovers that export format (for example Dahua .asf) from media it was copied to. It says nothing about the recorder's own hard drive.</td></tr>
+<tr><td>raw recorder drive</td><td>DFX recovers video from that recorder's drive. Use the DFX Test DVR Recording Protocol.</td></tr>
+<tr><td>unknown</td><td>Only that the files given were recovered.</td></tr></table>
+<p>Records are kept in <code>%APPDATA%\DFX\validations</code>. Add them to the GitHub repository's <code>validations</code> folder by pull request so they ship with DFX for everyone. The <b>Validation registry</b> list and every carve report show each record with its status:</p>
+<table><tr><th>Status</th><th>Meaning</th></tr>
+<tr><td>current</td><td>PASS with this exact signature definition and this DFX version</td></tr>
+<tr><td>older DFX</td><td>PASS with this definition but an earlier DFX version: re-validate</td></tr>
+<tr><td>definition changed</td><td>PASS for a different definition of the signature: does not apply</td></tr>
+<tr><td>FAIL</td><td>the validation failed; kept, because known limitations are evidence too</td></tr>
+<tr><td>invalid</td><td>the record or its report was changed after it was made: disregard it</td></tr></table>
+<div class="tip">A registry record never marks a signature validated by itself. It's evidence for the examiner to weigh. <b>Mark Validated</b> still requires your own PASS with this DFX version.</div>
+
+<h2 id="audit">Case audit log</h2>
+<p>Every action DFX takes in a case is written to <code>case_audit.jsonl</code> in the case folder: opening the case, selecting and hashing evidence, carving, reports, signature changes, validations, exports and clock measurements. Each entry holds the SHA-256 of the entry before it, so changing, removing or reordering any entry breaks the chain from that point on. The readable <code>case_log.txt</code> is still written as well.</p>
+<ul>
+ <li>Every report (carve, validation, clock worksheet) ends with a <b>Case audit log</b> section. It says whether the chain verified when the report was written, and gives the entry number and hash at that moment.</li>
+ <li>Anyone can check the log later, including an opposing expert, without the DFX window:<br>
+ <code>DFX-cli.exe audit verify D:\Cases\123 --expect 57:3f2a&hellip;</code><br>
+ It checks every entry and confirms that the position printed in your report is still in the chain.</li>
+ <li>If the audit entry for an action can't be written (disk full, permissions), the action stops. An action that isn't recorded must not look as if it happened.</li>
+ <li>A power cut during a write leaves a partial line. DFX never deletes it: the next entry records the fragment's hash and the chain continues. Reports list such interrupted writes.</li>
+</ul>
+<div class="tip">The chain is tamper-<i>evident</i>, not tamper-<i>proof</i>. Someone could rewrite the whole file from the start, but it would no longer contain the entry number and hash printed in the reports you already handed over. Hash your reports when you deliver them.</div>
+<p>Cases from earlier DFX versions start a chain the first time they're opened. Its first entry records the SHA-256 of the existing <code>case_log.txt</code>.</p>
 
 <h2 id="evidence">Evidence handling</h2>
 <ul>

@@ -8,3 +8,4 @@ dfx/vendor/** -text
 *.E0[0-9] binary
 *.ico binary
 *.png binary
+validations/** -text
