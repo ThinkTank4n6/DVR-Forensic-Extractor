@@ -52,6 +52,7 @@ class App:
         self._lock = threading.Lock()
         self._log_lock = threading.Lock()
         self.token = secrets.token_urlsafe(24)
+        self.exports: list[Path] = []
         self._load_settings()
 
     # ---------------------------------------------------------------- settings
@@ -287,6 +288,92 @@ class App:
                             finished=s["stats"]["finished"], dry_run=s["options"]["dry_run"])
             out.append(info)
         return out
+
+    # ---------------------------------------------------------------- video clip list
+    def _run_dir(self, name: str) -> Path:
+        if not self.case.get("folder"):
+            raise ValueError("open a case first")
+        d = Path(self.case["folder"]) / "runs" / Path(name or "").name
+        if not name or not (d / "carve_session.json").exists():
+            raise ValueError("choose a finished carve run")
+        return d
+
+    def start_videos(self, name: str) -> str:
+        from . import videos
+        run = self._run_dir(name)
+        sess = json.loads((run / "carve_session.json").read_text(encoding="utf-8"))
+        if sess["options"].get("dry_run"):
+            raise ValueError("this run was a dry run: nothing was carved, so there are no clips to list")
+
+        def job():
+            self.case_log(f"Building video clip list for {run.name}")
+            idx = videos.build_index(run, log=self.case_log, progress=lambda **kw: self._prog(**kw),
+                                     cancel=self._cancel.is_set)
+            build_report(run, dict(self.case), self._hash_for(sess))
+            self.case_log(f"Report rebuilt with the video clip list: {run / 'report.html'}")
+            return {"run": run.name, "clips": len(idx["items"])}
+        self._start("videos", job)
+        return run.name
+
+    def _hash_for(self, sess: dict) -> dict:
+        return self.evidence_hash if self.evidence_hash.get("path") == sess["source"]["path"] else {}
+
+    def videos_state(self, name: str) -> dict:
+        from . import videos
+        run = self._run_dir(name)
+        t = videos.tools()
+        return {"run": run.name, "index": videos.load_index(run), "selected": videos.load_selection(run),
+                "tools": {"ffmpeg": bool(t["ffmpeg"]), "version": t["version"], "dhav": t["dhav"]}}
+
+    def video_prepare(self, data: dict) -> dict:
+        """Make sure the item is playable; returns where to load it and whether it's a re-encoded copy."""
+        from . import videos
+        run = self._run_dir(data.get("run", ""))
+        item = int(data.get("item"))
+        path, derived = videos.preview(run, item, log=self.case_log)
+        return {"url": f"/videos/{run.name}/media/{item}", "derivative": derived, "file": path.name}
+
+    def video_select(self, data: dict) -> list[int]:
+        from . import videos
+        run = self._run_dir(data.get("run", ""))
+        idx = videos.load_index(run) or {"items": []}
+        known = {e["item_no"] for e in idx["items"]}
+        sel = [int(x) for x in data.get("selected") or []]
+        bad = [x for x in sel if x not in known]
+        if bad:
+            raise ValueError(f"not in the clip list: {bad}")
+        old = set(videos.load_selection(run))
+        new = videos.save_selection(run, sel)
+        added, removed = sorted(set(new) - old), sorted(old - set(new))
+        if added or removed:
+            self.case_log(f"Clip selection for {run.name}: " + "; ".join(
+                x for x in ((f"selected {added}" if added else ""), (f"unselected {removed}" if removed else "")) if x)
+                + f" ({len(new)} selected)")
+        return new
+
+    def start_video_export(self, data: dict) -> str:
+        from . import videos
+        run = self._run_dir(data.get("run", ""))
+        items = [int(x) for x in data.get("items") or []]
+        folder = (data.get("folder") or "").strip()
+        if not items:
+            raise ValueError("select at least one clip")
+        if not folder:
+            raise ValueError("choose the export folder")
+        case = dict(self.case)
+
+        def job():
+            self.case_log(f"Exporting {len(items)} clip(s) from {run.name} to {folder}: items {items}")
+            r = videos.export(run, items, folder, case, log=self.case_log, progress=lambda **kw: self._prog(**kw),
+                              cancel=self._cancel.is_set)
+            rep = Path(r["folder"]) / "export_report.html"
+            self.case_log(f"Export report {rep}: SHA-256 {hashlib.sha256(rep.read_bytes()).hexdigest()}")
+            with self._lock:
+                self.exports.append(rep)            # only reports DFX itself wrote can be opened by URL
+                r["export_id"] = len(self.exports) - 1
+            return r
+        self._start("export", job)
+        return run.name
 
     def run_items(self, name: str):
         import csv
@@ -650,6 +737,47 @@ def make_handler(app: App, port: int):
             self.end_headers()
             self.wfile.write(data)
 
+        def _file_range(self, p: Path, ctype: str):
+            """Stream a file with HTTP Range support (video seeking needs it)."""
+            size = p.stat().st_size
+            start, end, code = 0, size - 1, 200
+            rng = self.headers.get("Range", "")
+            if rng.startswith("bytes="):
+                a, _, b = rng[6:].split(",")[0].partition("-")
+                try:
+                    if a:
+                        start, end = int(a), (int(b) if b else size - 1)
+                    else:                                   # suffix range: last N bytes
+                        start, end = max(0, size - int(b)), size - 1
+                except ValueError:
+                    start, end = 0, size - 1
+                if start >= size or start > end:
+                    self.send_response(416)
+                    self.send_header("Content-Range", f"bytes */{size}")
+                    self.end_headers()
+                    return
+                end, code = min(end, size - 1), 206
+            self.send_response(code)
+            self.send_header("Content-Type", ctype)
+            self.send_header("Accept-Ranges", "bytes")
+            self.send_header("Content-Length", str(end - start + 1))
+            if code == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            try:
+                with open(p, "rb") as f:
+                    f.seek(start)
+                    left = end - start + 1
+                    while left > 0:
+                        b = f.read(min(1 << 20, left))
+                        if not b:
+                            break
+                        self.wfile.write(b)
+                        left -= len(b)
+            except (BrokenPipeError, ConnectionResetError, ConnectionAbortedError):
+                pass                                        # the player stopped or seeked
+
         def do_GET(self):
             if not self._host_ok():
                 return
@@ -668,6 +796,23 @@ def make_handler(app: App, port: int):
                     if len(parts) == 2 and parts[1] == "report.html":
                         return self._file(Path(app.case["folder"]) / "runs" / Path(parts[0]).name / "report.html",
                                           "text/html; charset=utf-8")
+                if u.path.startswith("/videos/") and app.case.get("folder"):
+                    from . import videos
+                    parts = unquote(u.path[8:]).split("/")
+                    if len(parts) == 3 and parts[1] in ("thumb", "media") and parts[2].isdigit():
+                        run = app._run_dir(parts[0])
+                        if parts[1] == "thumb":
+                            return self._file(run / "thumbs" / f"{int(parts[2]):06d}.jpg", "image/jpeg")
+                        path, _ = videos.preview(run, int(parts[2]))     # cached: made by /api/videos/prepare
+                        return self._file_range(path, mimetypes.guess_type(str(path))[0] or "video/mp4")
+                    return self._json({"error": "not found"}, 404)
+                if u.path.startswith("/exports/") and u.path.endswith("/export_report.html"):
+                    n = u.path.split("/")[2]
+                    if n.isdigit() and int(n) < len(app.exports):
+                        return self._file(app.exports[int(n)], "text/html; charset=utf-8")
+                    return self._json({"error": "not found"}, 404)
+                if u.path == "/api/videos":
+                    return self._json(app.videos_state(q.get("run", "")))
                 if u.path == "/api/state":
                     return self._json(app.state())
                 if u.path == "/api/signatures":
@@ -788,6 +933,14 @@ def make_handler(app: App, port: int):
                     return self._json(native_pick(data.get("mode", "file"), data.get("title", "")))
                 if p == "/api/validate":
                     return self._json({"validation": app.start_validation(data)})
+                if p == "/api/videos/build":
+                    return self._json({"run": app.start_videos(data.get("run", ""))})
+                if p == "/api/videos/prepare":
+                    return self._json(app.video_prepare(data))
+                if p == "/api/videos/select":
+                    return self._json({"selected": app.video_select(data)})
+                if p == "/api/videos/export":
+                    return self._json({"run": app.start_video_export(data)})
                 if p == "/api/validate/rerun":
                     return self._json({"validation": app.revalidate(data.get("name", ""))})
                 if p == "/api/validate/export":
@@ -797,8 +950,9 @@ def make_handler(app: App, port: int):
                 if p == "/api/report":
                     run = Path(app.case["folder"]) / "runs" / Path(data.get("run", "")).name
                     sess = json.loads((run / "carve_session.json").read_text(encoding="utf-8"))
-                    h = app.evidence_hash if app.evidence_hash.get("path") == sess["source"]["path"] else {}
-                    return self._json({"report": str(build_report(run, app.case, h))})
+                    rep = build_report(run, app.case, app._hash_for(sess))
+                    app.case_log(f"Report rebuilt: {rep}")
+                    return self._json({"report": str(rep)})
                 if p == "/api/open":
                     base = Path(app.case["folder"])
                     run = data.get("run")

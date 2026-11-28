@@ -109,8 +109,11 @@ def probe(path: Path) -> dict:
             "duration_s": round(float(dur), 3) if dur not in (None, "N/A") else None,
             "audio_codec": auds[0].get("codec_name", "") if auds else "",
             "creation_time": tags.get("creation_time", ""),
+            # the DFX window (Edge WebView2) plays H.264 MP4 with AAC/MP3 audio; DVR exports often carry
+            # G.711 (pcm_alaw/pcm_mulaw) or ADPCM audio, which it can't play: those get a preview copy
             "browser_playable": ("mp4" in names or "mov" in names) and v.get("codec_name") == "h264"
-                                and v.get("pix_fmt") in ("yuv420p", "yuvj420p")}
+                                and v.get("pix_fmt") in ("yuv420p", "yuvj420p")
+                                and (not auds or auds[0].get("codec_name") in ("aac", "mp3"))}
 
 
 def thumbnail(path: Path, out: Path, duration: float | None) -> str:
@@ -237,9 +240,23 @@ def load_index(run_dir) -> dict | None:
 
 
 # ----------------------------------------------------------------------- preview
+import threading as _threading
+_preview_locks: dict[str, _threading.Lock] = {}
+_preview_guard = _threading.Lock()
+
+
 def preview(run_dir, item_no: int, log=None) -> tuple[Path, bool]:
     """(path to play, is_derivative). The original if the browser can play it,
-    else a cached re-encoded copy in previews/."""
+    else a cached re-encoded copy in previews/. One conversion per item at a time:
+    a second request waits and then uses the finished copy."""
+    key = f"{Path(run_dir).resolve()}|{int(item_no)}"
+    with _preview_guard:
+        lock = _preview_locks.setdefault(key, _threading.Lock())
+    with lock:
+        return _preview(run_dir, item_no, log)
+
+
+def _preview(run_dir, item_no: int, log=None) -> tuple[Path, bool]:
     run = Path(run_dir)
     idx = load_index(run) or {}
     e = next((x for x in idx.get("items", []) if x["item_no"] == int(item_no)), None)
@@ -301,13 +318,14 @@ def _h(x) -> str:
     return html.escape(str(x if x is not None else ""))
 
 
-def clip_rows_html(run: Path, entries: list[dict], selected: set[int] | None = None) -> str:
+def clip_rows_html(run: Path, entries: list[dict], selected: set[int] | None = None, thumbs: bool = True) -> str:
     """Table rows shared by the carve report and the export report (thumbnails embedded)."""
     out = []
     for e in entries:
         pr = e.get("probe") or {}
-        uri = _thumb_uri(run, e.get("thumb", ""))
-        img = f"<img src='{uri}' style='width:160px;border:1px solid #c9d0d8'>" if uri else "<span class='sub'>no thumbnail</span>"
+        uri = _thumb_uri(run, e.get("thumb", "")) if thumbs else ""
+        img = (f"<img src='{uri}' style='width:160px;border:1px solid #c9d0d8'>" if uri else
+               "<span class='sub'>" + ("no thumbnail" if thumbs else "see Videos tab") + "</span>")
         times = "".join(f"<div><b>{_h(t['label'])}:</b> {_h(t['value'])}</div>" for t in e.get("times", [])) or "<span class='sub'>none recorded</span>"
         media = ", ".join(x for x in (
             f"{pr['duration_s']:g} s" if pr.get("duration_s") else "",
@@ -373,7 +391,7 @@ def export(run_dir, item_nos: list[int], dest_folder: str, case: dict | None = N
         w.writeheader()
         w.writerows(rows)
     sess = json.loads((run / "carve_session.json").read_text(encoding="utf-8"))
-    from . import APP_NAME, __version__
+    from . import APP_NAME, __version__, audit
     c = case or {}
     doc = f"""<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><title>DFX clip export - {_h(run.name)}</title>
 <style>body{{font-family:Segoe UI,Arial,sans-serif;color:#1d232b;margin:28px;font-size:13px}}
@@ -393,7 +411,8 @@ files, byte-for-byte; thumbnails are illustrations only.</div>
 <h2>Clips</h2><table><tr><th>#</th><th>Thumbnail</th><th>Date / time</th><th>Channel</th><th>Media</th><th>Location</th><th>Hashes (original)</th></tr>
 {clip_rows_html(run, entries)}</table>
 <p class="small sub">Files are in the <span class="mono">clips</span> folder; <span class="mono">manifest.csv</span> lists the same data.
-Device times are as recorded by the recorder unless labeled "Actual".</p></body></html>"""
+Device times are as recorded by the recorder unless labeled "Actual".</p>
+{audit.html_section(audit.pin(c["folder"]) if c.get("folder") else None)}</body></html>"""
     (out / "export_report.html").write_text(doc, encoding="utf-8")
     log(f"Exported {len(rows)} clip(s) from {run.name} to {out}" + (f" - COPY MISMATCH for {bad}" if bad else " - every copy verified"))
     return {"folder": str(out), "count": len(rows), "verified": not bad, "mismatched": bad}

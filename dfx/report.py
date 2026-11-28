@@ -48,6 +48,36 @@ def _registry_html(sigs: list[dict]) -> str:
             f"<th>Run with</th><th>By</th></tr>{rows}</table>")
 
 
+def _clips_html(run: Path) -> str:
+    """Video clip list (from videos.json) with thumbnails, times, channel, hashes and the selection."""
+    from . import videos
+    idx = videos.load_index(run)
+    if not idx:
+        return ""
+    sel = set(videos.load_selection(run))
+    entries = idx["items"]
+    chosen = [e for e in entries if e["item_no"] in sel]
+    head = ("<tr><th>#</th><th>Selected</th><th>Thumbnail</th><th>Date / time</th><th>Channel</th><th>Media</th>"
+            "<th>Location</th><th>Hashes (original carved file)</th></tr>")
+    out = (f"<h2>Video clips ({len(entries)}; {len(sel)} selected by the examiner)</h2>"
+           "<p class='small sub'>Thumbnails are single frames made for identification and are not evidence. "
+           "Every time shows where it came from: <i>device clock</i> times are exactly as the recorder wrote them; "
+           "<i>actual</i> times have the measured clock offset applied; file metadata times come from the file's own "
+           "header. A blank channel or time means the file does not record one. "
+           f"Thumbnails made with {_h(idx.get('ffmpeg'))}; list built {_h(idx.get('built'))}.</p>")
+    all_thumbs = len(entries) <= THUMBS_IN_REPORT
+    if not all_thumbs:
+        out += (f"<p class='small sub'>{len(entries):,} clips: to keep this report a usable size, thumbnails are "
+                f"shown for the selected clips only.</p>")
+    if chosen:
+        out += ("<h3>Selected clips</h3><table>" + head + videos.clip_rows_html(run, chosen, sel) + "</table>"
+                "<h3>All clips</h3>")
+    return out + "<table>" + head + videos.clip_rows_html(run, entries, sel, thumbs=all_thumbs) + "</table>"
+
+
+THUMBS_IN_REPORT = 500
+
+
 def build_report(run_dir: str | Path, case: dict | None = None, evidence_hash: dict | None = None) -> Path:
     run = Path(run_dir)
     sess = json.loads((run / "carve_session.json").read_text(encoding="utf-8"))
@@ -163,7 +193,7 @@ def build_report(run_dir: str | Path, case: dict | None = None, evidence_hash: d
 body{{font-family:Segoe UI,Arial,sans-serif;color:#1d232b;margin:28px;font-size:13px}}
 h1{{color:#20303f;margin:0}} h2{{color:#20303f;border-bottom:2px solid #e39a2d;padding-bottom:3px;margin-top:28px}}
 table{{border-collapse:collapse;width:100%;margin-top:8px}} th,td{{border:1px solid #c9d0d8;padding:4px 6px;text-align:left;vertical-align:top}}
-th{{background:#eef1f4}} .kv th{{width:200px}} .mono{{font-family:Consolas,monospace}} .small{{font-size:11px}}
+h3{{color:#20303f;margin-top:18px}} th{{background:#eef1f4}} .kv th{{width:200px}} .mono{{font-family:Consolas,monospace}} .small{{font-size:11px}}
 .num{{text-align:right}} .warn{{background:#fff4e0;border-left:4px solid #e39a2d;padding:8px;margin:8px 0}}
 .bad{{color:#b3261e;font-weight:600}} pre{{background:#f6f7f9;padding:10px;font-size:11px;overflow:auto}}
 .sub{{color:#5b6773}}
@@ -196,6 +226,7 @@ th{{background:#eef1f4}} .kv th{{width:200px}} .mono{{font-family:Consolas,monos
 <h2>Signatures</h2><table><tr><th>Name</th><th>ID</th><th>Mode</th><th>Header</th><th>Footer</th><th>Validated</th><th>Items</th></tr>{sig_rows}</table>
 {_registry_html(sess["signatures"])}{clock_html}<h2>Items</h2><table><tr><th>#</th><th>Signature</th><th>Offset</th><th>Offset (dec)</th><th>Length</th><th>Status</th><th>Frames</th><th>Ch</th><th>First time (device{" / actual" if clock else ""})</th><th>Last time (device{" / actual" if clock else ""})</th><th>File / hashes</th><th>Notes</th></tr>{item_rows or '<tr><td colspan=12>No items</td></tr>'}</table>
 <p class="small sub">Device times are shown exactly as recorded by the recorder, with no time-zone or clock-offset correction.</p>
+{_clips_html(run)}
 <h2>Signature definitions used</h2><pre>{sigs_json}</pre>
 {audit.html_section(audit.pin(case["folder"]) if case.get("folder") else None)}
 </body></html>"""

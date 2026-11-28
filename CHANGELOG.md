@@ -10,6 +10,15 @@ Versions before v2026.11.1.12 used three parts for every build; they were all pr
 
 All builds so far are early development builds, **not yet tested on real DVR evidence**.
 
+## v2026.11.1.15 - Videos tab
+- **Videos tab:** every recovered clip as a card with a thumbnail, labeled date/time (device clock, actual with clock offset, or file metadata), channel, media details and MD5 / SHA-1 / SHA-256 of the original carved file. Filter by channel or show only the selected clips.
+- **Player:** click a thumbnail to play. The window says whether it plays the original carved file or a re-encoded preview copy ("not evidence"); previous/next/select from the player. Seeking works (HTTP byte ranges).
+- **Selection:** saved per run and written to the case audit log; the report lists the selected clips first, then all clips.
+- **Export Selected:** copies the original files, re-checks each copy's SHA-256, and writes manifest.csv and export_report.html (with the audit-log position). The export report's SHA-256 is logged.
+- MP4s with G.711 / ADPCM audio (common in DVR exports) now get a preview copy instead of failing to play.
+- Fixed: two requests for the same preview could both convert into one temporary file; one conversion per clip now.
+- Reports with more than 500 clips embed thumbnails for selected clips only.
+
 ## v2026.11.1.14 - defensibility
 - **Case audit log** (`case_audit.jsonl`): every case action is chained by SHA-256, so a changed, removed, reordered or forged entry is detected. Every report (carve, validation, clock worksheet) prints whether the chain verified and the entry number and hash at that moment. `DFX-cli.exe audit verify <case> --expect SEQ:HASH` lets anyone re-check it. If an audit entry can't be written, the action stops. An interrupted write (power loss) is kept and vouched for by a recovery entry; the case is never stuck. Older cases start a chain that pins the existing case_log.txt by hash.
 - **Re-validate:** repeats a saved validation with the current signature and DFX version and adds a regression check: same files at the same offsets, same unexpected items, same negative control, same verdict. Moved inputs are named; changed inputs are caught by hash.

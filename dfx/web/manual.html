@@ -48,7 +48,7 @@ ol li,ul li{margin:3px 0}
 </style>
 </head>
 <body>
-<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.14</span></div></header>
+<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.15</span></div></header>
 <div class="wrap">
 <nav>
  <b>Getting started</b>
@@ -69,6 +69,7 @@ ol li,ul li{margin:3px 0}
  <a class="s" href="#testing">Testing a signature</a>
  <a class="s" href="#learner">Learning from samples</a>
  <a href="#results">Results tab</a>
+ <a href="#videos">Videos tab</a>
  <a href="#hex">Hex tab</a>
  <a class="s" href="#hex-build">Building a signature in hex</a>
  <a href="#help">Help tab</a>
@@ -417,6 +418,31 @@ DFX has only been tested against synthetic test images, not drives or exports fr
  <li><b>incomplete</b>: copied, but truncated or missing a required part (for example an MP4 with no <code>moov</code> box). Read the notes.</li>
 </ul>
 
+
+<h2 id="videos">Videos tab</h2>
+<p>Every video clip recovered by a carve run, as a grid of cards: a thumbnail, the date and time, the channel, the media details and the hashes. Choose the run under <b>Run</b>; only finished, full carves (not dry runs) have clips.</p>
+<table><tr><th>Button</th><th>Does</th></tr>
+<tr><td>Build Clip List</td><td>Checks every carved file with ffprobe, makes one thumbnail per clip, reads its times and channel, and adds the clip list to the run's report. The carved files are not changed. Run it again after a new carve of the same run (resume).</td></tr>
+<tr><td>Cancel</td><td>Stops building the list or an export.</td></tr>
+<tr><td>Select All Shown / Clear Selection</td><td>Selects every clip currently shown (respecting the channel filter), or clears the selection. Each change is written to the case audit log.</td></tr>
+<tr><td>Export Selected</td><td>Copies the <b>original carved files</b> of the selected clips to a folder you choose, re-checks each copy's SHA-256, and writes <code>manifest.csv</code> and <code>export_report.html</code> (thumbnails, times, channel, MD5, SHA-1, SHA-256, audit-log position). The export report opens when it's done.</td></tr>
+<tr><td>Open Report</td><td>Rebuilds and opens the run's report. It includes a <b>Video clips</b> section: the selected clips first, then every clip.</td></tr>
+<tr><td>Channel / Show</td><td>Show only one channel, or only the selected clips.</td></tr></table>
+<h3>Playing a clip</h3>
+<p>Click a thumbnail. The player window says which file is playing:</p>
+<ul>
+ <li><b>Playing the original carved file</b>: an MP4 with H.264 video (and AAC/MP3 audio, or none) plays as it is.</li>
+ <li><b>Re-encoded preview copy &mdash; not evidence</b>: other formats (Dahua DHAV, ASF, AVI, MPEG-4 Part 2, MP4 with G.711 audio) can't be played directly. DFX makes a viewing copy once, in the run's <code>previews</code> folder, and logs it. The hashes shown are always the original's.</li>
+</ul>
+<p><b>Previous</b> and <b>Next</b> step through the clips shown; <b>Select</b> adds the clip to the selection.</p>
+<h3>Dates, times and channel</h3>
+<p>Each time is labeled with where it came from, and DFX never fills a blank with a guess:</p>
+<table><tr><th>Label</th><th>Source</th></tr>
+<tr><td>Recorded (device clock)</td><td>The recorder's own frame headers (for example Dahua DHAV), exactly as written.</td></tr>
+<tr><td>Actual (clock offset applied)</td><td>The device time corrected with the recorder's measured offset, when a DVR clock was chosen for the carve.</td></tr>
+<tr><td>File metadata time / File created (ASF header)</td><td>A time stored in the file's own header (MP4, ASF). Often the export time, not the recording time.</td></tr></table>
+<p>The channel is shown only when the video data records it (for example Dahua DHAV frame headers). Most exported files (ASF, MP4) don't record a channel; the card says so.</p>
+<div class="tip">With more than 500 clips, the report shows thumbnails for the selected clips only, so the report stays a usable size. Every clip is still listed with its hashes.</div>
 
 <h2 id="hex">Hex tab</h2>
 <div class="ribbon">

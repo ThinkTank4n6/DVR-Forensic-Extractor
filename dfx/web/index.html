@@ -137,6 +137,24 @@ tr.click{cursor:pointer}
 /* modal */
 .modal{position:fixed;inset:0;background:rgba(15,22,30,.55);display:none;align-items:center;justify-content:center;z-index:9}
 .modal.show{display:flex}
+.dlg.wide{width:min(1100px,94vw);max-width:none}
+.vgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px}
+.vcard{background:var(--panel);border:1px solid var(--line);border-radius:6px;overflow:hidden;display:flex;flex-direction:column}
+.vcard.sel{border-color:var(--amber);box-shadow:0 0 0 2px var(--amber2)}
+.vthumb{position:relative;background:#11161c;aspect-ratio:16/10;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.vthumb img{width:100%;height:100%;object-fit:contain}
+.vthumb .pbtn{position:absolute;width:44px;height:44px;border-radius:50%;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;opacity:.85}
+.vthumb .pbtn svg{width:26px;height:26px;stroke:#fff;fill:none;stroke-width:2}
+.vthumb .noth{color:#9aa6b2;font-size:12px;padding:10px;text-align:center}
+.vthumb .dur{position:absolute;right:6px;bottom:6px;background:rgba(0,0,0,.7);color:#fff;font-size:11px;padding:1px 5px;border-radius:3px}
+.vbody{padding:8px 10px;font-size:12px;display:flex;flex-direction:column;gap:3px}
+.vbody .t{color:var(--text)} .vbody .t b{font-weight:600}
+.vhash{font-family:Consolas,monospace;font-size:10.5px;word-break:break-all;color:var(--muted)}
+.vtop{display:flex;align-items:center;gap:6px;font-weight:600}
+.vtop input{width:16px;height:16px}
+.deriv{background:var(--amberbg);border-left:4px solid var(--amber);padding:6px 8px;margin-bottom:8px;font-size:12px}
+.orig{background:#e3f3ea;border-left:4px solid #2e7d4f;padding:6px 8px;margin-bottom:8px;font-size:12px}
+video.player{width:100%;max-height:50vh;background:#000;border-radius:4px}
 .dlg{background:#fff;border-radius:6px;width:640px;max-height:80vh;display:flex;flex-direction:column;box-shadow:0 10px 40px rgba(0,0,0,.35)}
 .dlg header{background:var(--graphite);color:#fff;padding:8px 12px;border-radius:6px 6px 0 0;font-weight:600}
 .dlg .body{padding:12px;overflow:auto;flex:1}
@@ -158,6 +176,7 @@ tr.click{cursor:pointer}
   <div class="tab" data-tab="carve">Carve</div>
   <div class="tab" data-tab="sigs">Signatures</div>
   <div class="tab" data-tab="results">Results</div>
+  <div class="tab" data-tab="videos">Videos</div>
   <div class="tab" data-tab="hex">Hex</div>
   <div class="tab" data-tab="help">Help</div>
 </div>
@@ -221,6 +240,9 @@ const I={
  foot:'<svg viewBox="0 0 24 24"><path d="M4 15h16v5H4z"/><path d="M4 5h10M4 9h7"/></svg>',
  jump:'<svg viewBox="0 0 24 24"><path d="M5 18c2-8 8-12 14-12"/><path d="M15 3l4 3-4 3"/></svg>',
  learn:'<svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M7 11v5c3 2 7 2 10 0v-5"/></svg>',
+ film:'<svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M7 4v16M17 4v16M3 9h4M3 15h4M17 9h4M17 15h4"/></svg>',
+ checkall:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M8 12l3 3 5-6"/></svg>',
+ clear:'<svg viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/></svg>',
  help:'<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01"/></svg>',
 };
 const rb=(id,icon,label,primary)=>`<button class="rbtn ${primary?'primary':''}" id="${id}">${I[icon]}<span>${label}</span></button>`;
@@ -259,6 +281,14 @@ function ribbon(){
     grp("Runs",rb("bRefresh","refresh","Refresh"))+
     grp("Output",rb("bReport","report","Open Report",1)+rb("bRebuild","report","Rebuild Report")+rb("bOpenRun","folder","Open Run Folder"))+
     grp("Item",rb("bViewHex","hexi","View in Hex"));
+  if(TAB==="videos") R.innerHTML=
+    grp("Clip list",rb("bVidBuild","film","Build Clip List",1)+rb("bVidCancel","stop","Cancel"))+
+    grp("Select",rb("bVidAll","checkall","Select All Shown")+rb("bVidNone","clear","Clear Selection"))+
+    grp("Output",rb("bVidExport","exp","Export Selected",1)+rb("bVidReport","report","Open Report"))+
+    grp("View",`<div class="rcol">
+       <label>Run <select id="vRunSel" style="width:220px">${(RUNS||[]).filter(r=>r.complete&&!r.dry_run).map(r=>`<option value="${esc(r.name)}" ${r.name===VID.run?"selected":""}>${esc(r.name)}</option>`).join("")||'<option value="">no finished carve runs</option>'}</select></label>
+       <label>Channel <select id="vChan">${["",...VID.channels()].map(c=>`<option value="${esc(c)}" ${c===VID.ch?"selected":""}>${c?esc(c):"all"}</option>`).join("")}</select></label>
+       <label>Show <select id="vShow"><option value="all" ${VID.show==="all"?"selected":""}>all clips</option><option value="sel" ${VID.show==="sel"?"selected":""}>selected only</option></select></label></div>`);
   if(TAB==="hex") R.innerHTML=
     grp("Source",rb("bHxEv","drive","Evidence",1)+rb("bHxFile","file","Open File"))+
     grp("Navigate",rb("bHxPrev","left","Previous")+rb("bHxNext","right","Next")+`<div class="rcol">
@@ -306,6 +336,7 @@ function content(){
     else if(EDIT) $("#sigEditor").innerHTML=`<div class="card"><h2>${esc(EDIT.name)}</h2><pre class="mono" style="font-size:11.5px">${esc(JSON.stringify(strip(EDIT),null,2))}</pre></div>`;
   }
   if(TAB==="results") loadRuns();
+  if(TAB==="videos") renderVideos();
   if(TAB==="clock") renderClock();
   if(TAB==="hex") renderHex();
   if(TAB==="help"){
@@ -418,13 +449,95 @@ async function loadRuns(){
     C.querySelectorAll("tr[data-item]").forEach(r=>r.classList.toggle("sel",r===tr))});
 }
 
+
+/* ---------------- video clip list ---------------- */
+const VID={run:"",data:null,ch:"",show:"all",
+  channels(){const c=new Set();((this.data&&this.data.index&&this.data.index.items)||[]).forEach(e=>e.channel&&String(e.channel).split(/[,\s]+/).forEach(x=>x&&c.add(x)));return [...c].sort((a,b)=>a-b)}};
+const secs=v=>{if(v==null||v==="")return"";v=Number(v);const h=Math.floor(v/3600),m=Math.floor(v%3600/60),x=Math.floor(v%60);return (h?h+":"+String(m).padStart(2,"0"):m)+":"+String(x).padStart(2,"0")};
+function vidShown(){const d=VID.data;if(!d||!d.index)return[];const sel=new Set(d.selected);
+  return d.index.items.filter(e=>(!VID.ch||String(e.channel||"").split(/[,\s]+/).includes(VID.ch))&&(VID.show!=="sel"||sel.has(e.item_no)))}
+async function renderVideos(){
+  const C=$("#content");
+  if(!S.case||!S.case.folder){C.innerHTML=`<div class="card">Open a case first.</div>`;return}
+  RUNS=await api("/api/runs");
+  const ok=RUNS.filter(r=>r.complete&&!r.dry_run);
+  if(!ok.find(r=>r.name===VID.run))VID.run=(ok.find(r=>r.name===SELRUN)||ok[0]||{}).name||"";
+  if(!VID.run){C.innerHTML=`<div class="card"><h2>Videos</h2><p>No finished carve run with carved files yet. Run a carve (not a dry run) on the Carve tab first.</p></div>`;ribbon();return}
+  try{VID.data=await api("/api/videos?run="+encodeURIComponent(VID.run))}catch(e){C.innerHTML=`<div class="card err">${esc(e.message)}</div>`;return}
+  ribbon();
+  const d=VID.data,sel=new Set(d.selected),list=vidShown();
+  const tw=d.tools.ffmpeg?"":`<div class="card" style="border-left:4px solid var(--amber);background:var(--amberbg)"><b>ffmpeg not found.</b> Thumbnails and previews need ffmpeg (see the manual, Install). Hashes and export work without it.</div>`;
+  if(!d.index){C.innerHTML=tw+`<div class="card"><h2>Videos &mdash; ${esc(d.run)}</h2><p>The clip list for this run hasn't been built yet. Click <b>Build Clip List</b>: DFX checks every carved file, makes a thumbnail, reads its times and channel, and adds the list to the report. The carved files are not changed.</p></div>`;return}
+  const items=d.index.items;
+  C.innerHTML=tw+`<div class="card" style="padding:10px 14px"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px">
+     <div><b>${items.length}</b> clip(s) in <span class="mono">${esc(d.run)}</span> &middot; <b id="vSelN">${sel.size}</b> selected &middot; showing ${list.length}
+       <span class="muted"> &middot; list built ${esc(d.index.built)} with ${esc(String(d.index.ffmpeg).split(" Copyright")[0])}</span></div>
+     <div class="muted" style="font-size:12px">Click a thumbnail to play. Hashes are of the original carved file.</div></div></div>
+   <div class="vgrid">${list.map(e=>{const pr=e.probe||{},on=sel.has(e.item_no);
+     const media=[pr.width?pr.width+"x"+pr.height:"",pr.video_codec||"",pr.fps?(+pr.fps).toFixed(pr.fps%1?2:0)+" fps":""].filter(Boolean).join(" &middot; ");
+     return `<div class="vcard ${on?"sel":""}" data-vi="${e.item_no}">
+      <div class="vthumb" data-play="${e.item_no}" title="Play item ${e.item_no}">${e.thumb?`<img loading="lazy" src="/videos/${encodeURIComponent(d.run)}/thumb/${e.item_no}" alt="">`:`<div class="noth">${esc(e.error||"no thumbnail")}</div>`}
+        ${e.file&&!(e.error||"").startsWith("can't be decoded")?`<div class="pbtn">${I.play}</div>`:""}${pr.duration_s?`<span class="dur">${secs(pr.duration_s)}</span>`:""}</div>
+      <div class="vbody">
+       <label class="vtop"><input type="checkbox" data-vsel="${e.item_no}" ${on?"checked":""}> #${e.item_no} <span class="muted" style="font-weight:400">${esc(e.signature_name)}</span></label>
+       ${(e.times||[]).map(t=>`<div class="t"><b>${esc(t.label)}:</b> ${esc(t.value)}</div>`).join("")||'<div class="muted">No date/time recorded in this file</div>'}
+       <div class="t"><b>Channel:</b> ${e.channel?esc(e.channel):'<span class="muted">not recorded in this file</span>'}</div>
+       ${media?`<div class="muted">${media}</div>`:""}
+       <details><summary class="muted" style="cursor:pointer">Hashes &amp; location</summary>
+        <div class="vhash">MD5 ${esc(e.md5)}<br>SHA-1 ${esc(e.sha1)}<br>SHA-256 ${esc(e.sha256)}<br>Offset 0x${Number(e.offset).toString(16).toUpperCase()} &middot; ${Number(e.length).toLocaleString()} bytes (${esc(e.bounded)})<br>${esc(e.file)}</div></details>
+      </div></div>`}).join("")||'<div class="card muted">No clips match this view.</div>'}</div>`;
+  C.querySelectorAll("[data-vsel]").forEach(cb=>cb.onchange=()=>vidSelect(+cb.dataset.vsel,cb.checked));
+  C.querySelectorAll("[data-play]").forEach(t=>t.onclick=()=>vidPlay(+t.dataset.play));
+}
+async function vidSaveSel(arr){try{const r=await api("/api/videos/select",{run:VID.run,selected:arr});VID.data.selected=r.selected}catch(e){toast(e.message,"bad")}}
+async function vidSelect(n,on){const s=new Set(VID.data.selected);on?s.add(n):s.delete(n);await vidSaveSel([...s]);
+  const card=document.querySelector(`.vcard[data-vi="${n}"]`);if(card)card.classList.toggle("sel",on);
+  if(VID.show==="sel"&&!on)renderVideos();else{const b=$("#vSelN");if(b)b.textContent=VID.data.selected.length}}
+async function vidPlay(n){
+  const list=vidShown(),i=list.findIndex(e=>e.item_no===n),e=list[i];if(!e)return;
+  $("#modal .dlg").classList.add("wide");
+  modal(`Item ${e.item_no} - ${e.signature_name}`,`<div class="muted">Preparing playback&hellip; (DVR formats are converted to a playable copy the first time)</div>`,[["Close",closeModal]]);
+  let r;try{r=await api("/api/videos/prepare",{run:VID.run,item:n})}catch(err){$("#mBody").innerHTML=`<div class="err">${esc(err.message)}</div>`;return}
+  if(!$("#modal").classList.contains("show"))return;
+  const on=VID.data.selected.includes(n);
+  $("#mBody").innerHTML=(r.derivative?`<div class="deriv"><b>Re-encoded preview copy &mdash; not evidence.</b> This format can't be played directly, so DFX made a viewing copy (<span class="mono">${esc(r.file)}</span>). The hashes below are of the original carved file, which is unchanged.</div>`
+      :`<div class="orig"><b>Playing the original carved file</b> (<span class="mono">${esc(r.file)}</span>), unchanged.</div>`)+
+    `<video class="player" controls autoplay preload="auto" src="${r.url}"></video>
+     <table class="kv" style="margin-top:8px">${(e.times||[]).map(t=>`<tr><th>${esc(t.label)}</th><td>${esc(t.value)} <span class="muted">(${esc(t.source)})</span></td></tr>`).join("")||'<tr><th>Date / time</th><td class="muted">not recorded in this file</td></tr>'}
+     <tr><th>Channel</th><td>${e.channel?esc(e.channel):'<span class="muted">not recorded in this file</span>'}</td></tr>
+     <tr><th>MD5</th><td class="mono">${esc(e.md5)}</td></tr><tr><th>SHA-1</th><td class="mono">${esc(e.sha1)}</td></tr><tr><th>SHA-256</th><td class="mono">${esc(e.sha256)}</td></tr>
+     <tr><th>Location</th><td class="mono">0x${Number(e.offset).toString(16).toUpperCase()} &middot; ${Number(e.length).toLocaleString()} bytes</td></tr></table>`;
+  const v=$("#mBody video");v.onerror=()=>{if(v.error)$("#mBody").insertAdjacentHTML("afterbegin",`<div class="err">The player could not play this file (${esc(v.error.message||"code "+v.error.code)}).</div>`)};
+  $("#mFoot").innerHTML="";
+  const btn=(label,fn,cls,dis)=>{const b=document.createElement("button");b.className="btn "+(cls||"");b.textContent=label;b.disabled=!!dis;b.onclick=fn;$("#mFoot").appendChild(b)};
+  btn("◀ Previous",()=>{closeModal();vidPlay(list[i-1].item_no)},"",i<=0);
+  btn("Next ▶",()=>{closeModal();vidPlay(list[i+1].item_no)},"",i>=list.length-1);
+  btn(on?"Unselect":"Select",async()=>{await vidSelect(n,!on);closeModal();vidPlay(n)},on?"":"amber");
+  btn("Close",closeModal);
+}
+function wireVideos(){
+  on("bVidBuild",async()=>{if(!VID.run)return toast("Choose a finished carve run","bad");
+    try{await api("/api/videos/build",{run:VID.run});toast("Building the clip list - progress is in the status bar","ok")}catch(e){toast(e.message,"bad")}});
+  on("bVidCancel",async()=>{try{await api("/api/cancel",{})}catch(e){}});
+  on("bVidAll",async()=>{if(!VID.data||!VID.data.index)return;await vidSaveSel([...new Set([...VID.data.selected,...vidShown().filter(e=>e.file).map(e=>e.item_no)])]);renderVideos()});
+  on("bVidNone",async()=>{if(!VID.data||!VID.data.index)return;if(VID.data.selected.length&&!confirm("Clear the selection of "+VID.data.selected.length+" clip(s)?"))return;await vidSaveSel([]);renderVideos()});
+  on("bVidExport",()=>{const sel=(VID.data&&VID.data.selected)||[];if(!sel.length)return toast("Select the clips to export first","bad");
+    pickFolderAny("Choose the folder to export "+sel.length+" clip(s) to",async f=>{closeModal();
+      try{await api("/api/videos/export",{run:VID.run,items:sel,folder:f});toast("Exporting - each copy is hash-checked","ok")}catch(e){toast(e.message,"bad")}})});
+  on("bVidReport",async()=>{if(!VID.run)return;try{await api("/api/report",{run:VID.run});openWin("/runs/"+encodeURIComponent(VID.run)+"/report.html","DFX Report")}catch(e){toast(e.message,"bad")}});
+  const rs=$("#vRunSel");if(rs)rs.onchange=()=>{VID.run=rs.value;VID.ch="";renderVideos()};
+  const ch=$("#vChan");if(ch)ch.onchange=()=>{VID.ch=ch.value;renderVideos()};
+  const sh=$("#vShow");if(sh)sh.onchange=()=>{VID.show=sh.value;renderVideos()};
+}
+
 /* ---------------- dialogs ---------------- */
 function modal(title,body,buttons){
   $("#mTitle").textContent=title;$("#mBody").innerHTML=body;$("#mFoot").innerHTML="";
   buttons.forEach(([label,fn,cls])=>{const b=document.createElement("button");b.className="btn "+(cls||"");b.textContent=label;b.onclick=fn;$("#mFoot").appendChild(b)});
   $("#modal").classList.add("show");
 }
-const closeModal=()=>$("#modal").classList.remove("show");
+const closeModal=()=>{const v=$("#mBody video");if(v){v.pause();v.removeAttribute("src");v.load()}
+  $("#modal").classList.remove("show");$("#modal .dlg").classList.remove("wide")};
 function browser(title,wantFile,cb,start){
   let cur=start||"";
   const draw=async()=>{
@@ -472,6 +585,7 @@ async function setSource(p){try{await api("/api/source",{path:p});refresh()}catc
 /* ---------------- wiring ---------------- */
 function on(id,fn){const e=document.getElementById(id);if(e)e.onclick=fn}
 function wire(){
+  if(TAB==="videos")wireVideos();
   on("bNewCase",caseDialog);
   on("bCaseFolder",()=>api("/api/open",{}).catch(e=>alert(e.message)));
   on("bImage",()=>pickFileAny("Choose evidence image (.E01, .dd, .001, .img ...)",setSource));
@@ -981,7 +1095,7 @@ function side(){
     ${j.error?`<div>Error</div><div class="err">${esc(j.error)}</div>`:""}`:`<div>&mdash;</div><div class="muted">idle</div>`;
   $("#stBar").style.width=(j.running?pct:0)+"%";
   $("#stPct").textContent=j.running?`${pct.toFixed(1)}%  ${fmt(p.done)} / ${fmt(p.total)}${p.elapsed&&p.done?"  ·  "+eta(p):""}`:"";
-  $("#stText").textContent=j.running?`${{carve:"Carving",hash:"Hashing",validate:"Validating"}[j.type]||"Working"}${p.stage?" ("+p.stage+")":""}…`:(j.error?"Last job failed":"Ready");
+  $("#stText").textContent=j.running?`${{carve:"Carving",hash:"Hashing",validate:"Validating",videos:"Building clip list",export:"Exporting clips"}[j.type]||"Working"}${p.stage?" ("+p.stage+")":""}…`:(j.error?"Last job failed":"Ready");
   const log=j.log||[];if(log.length!==lastLogLen){$("#log").textContent=log.join("\n");$("#log").scrollTop=1e9;lastLogLen=log.length;
     $("#lastlog").textContent=log.length?log[log.length-1]:""}
 }
@@ -1005,6 +1119,12 @@ async function refresh(){try{S=await api("/api/state");side();
   const finished=lastDone!==null&&S.job.done_seq!==lastDone&&!S.job.running;
   lastDone=S.job.done_seq;
   if(finished){if(TAB==="results")loadRuns();
+    if(S.job.type==="videos"||S.job.type==="export"){
+      if(S.job.error)toast((S.job.type==="videos"?"Clip list":"Export")+" stopped: "+S.job.error,"bad");
+      else if(S.job.type==="videos")toast(`Clip list built: ${S.job.result.clips} clip(s)`,"ok");
+      else toast(`Exported ${S.job.result.count} clip(s)`+(S.job.result.verified?" - every copy verified":" - COPY MISMATCH"),S.job.result.verified?"ok":"bad");
+      if(S.job.type==="export"&&S.job.result)openWin("/exports/"+S.job.result.export_id+"/export_report.html","DFX Clip Export");
+      if(TAB==="videos")renderVideos()}
     if(S.job.type==="validate"){await loadValidations();
       if(S.job.error)toast("Validation stopped: "+S.job.error,"bad");
       else if(S.job.result)toast(`Validation ${S.job.result.verdict}`,S.job.result.verdict==="PASS"?"ok":"bad");
