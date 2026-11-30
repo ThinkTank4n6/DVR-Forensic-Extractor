@@ -633,8 +633,16 @@ class Carver:
         return self.stats
 
     def _write_session(self, end):
+        if not hasattr(self, "_identified"):
+            from ..fsid import identify
+            try:
+                self._identified = identify(self.src)
+            except Exception as e:  # noqa: BLE001 - identification must never stop a carve
+                self._identified = {"summary": f"identification failed: {e}", "filesystems": [], "partitions": [],
+                                    "scheme": "", "dahua": False}
         data = {
             "source": self.src.describe(),
+            "identified": self._identified,
             "range": {"start": self.opt.start, "end": end},
             "options": asdict(self.opt),
             "signatures": [clean_for_record({k: v for k, v in s.items() if not k.startswith("_")})

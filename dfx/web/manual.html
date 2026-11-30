@@ -48,7 +48,7 @@ ol li,ul li{margin:3px 0}
 </style>
 </head>
 <body>
-<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.15</span></div></header>
+<header><div class="logo">DFX</div><h1>DVR Forensic Extractor &mdash; User Manual</h1><div class="v">Version <span id="ver">2026.11.1.16</span></div></header>
 <div class="wrap">
 <nav>
  <b>Getting started</b>
@@ -70,6 +70,7 @@ ol li,ul li{margin:3px 0}
  <a class="s" href="#learner">Learning from samples</a>
  <a href="#results">Results tab</a>
  <a href="#videos">Videos tab</a>
+ <a href="#fsid">File system identification</a>
  <a href="#hex">Hex tab</a>
  <a class="s" href="#hex-build">Building a signature in hex</a>
  <a href="#help">Help tab</a>
@@ -444,6 +445,16 @@ DFX has only been tested against synthetic test images, not drives or exports fr
 <p>The channel is shown only when the video data records it (for example Dahua DHAV frame headers). Most exported files (ASF, MP4) don't record a channel; the card says so.</p>
 <div class="tip">With more than 500 clips, the report shows thumbnails for the selected clips only, so the report stays a usable size. Every clip is still listed with its hashes.</div>
 
+<h2 id="fsid">File system identification</h2>
+<p>When you select evidence, DFX reads the partition table (MBR or GPT) and the start of the drive and of each partition, and reports every file system it recognizes. The result appears in the side panel, in the case log and in every carve report, each with the exact offset of the marker so you can check it in the Hex tab. From the command line: <code>DFX-cli.exe identify &lt;image or drive&gt;</code>.</p>
+<table><tr><th>Recognized</th><th>Marker</th><th>Source</th></tr>
+<tr><td>Dahua DHFS (e.g. DHFS 4.1)</td><td>ASCII <code>DHFS</code> + version near the start of the volume (DFX searches the first 64 KiB)</td><td>Rzayeva et al., <i>Information</i> 16(11):983, 2025</td></tr>
+<tr><td>NTFS, exFAT</td><td><code>NTFS</code> / <code>EXFAT</code> at boot-sector offset 3</td><td>Microsoft specifications</td></tr>
+<tr><td>FAT32, FAT16, FAT12</td><td>type string at offset 82 or 54</td><td>Microsoft FAT specification</td></tr>
+<tr><td>ext2/3/4</td><td><code>0xEF53</code> at offset 1080</td><td>Linux kernel documentation</td></tr></table>
+<p><b>Recognition only.</b> DFX does not read these file systems' indexes yet. Video is recovered by carving. When Dahua DHFS is recognized, the Carve tab ticks the <b>Dahua DHAV frame chain</b> signature for the scan and says so: Dahua stores its recordings as DHAV frames. That signature is not validated yet.</p>
+<div class="tip">"DHFS_41" in other tools is the same thing: Dahua File System version 4.1, the file system on the recorder's hard drive. It is not a video format. The video inside it is DHAV.</div>
+
 <h2 id="hex">Hex tab</h2>
 <div class="ribbon">
  <div class="g"><div><span>Evidence</span><span>Open File</span></div><small>Source</small></div>
@@ -602,6 +613,7 @@ python -m dfx hash    SOURCE
 python -m dfx sigs    [--check FILE.json]
 python -m dfx drives
 python -m dfx doctor
+python -m dfx identify SOURCE
 python -m dfx audit verify CASE_FOLDER [--expect SEQ:HASH ...]
 python -m dfx registry list | verify [FOLDER]</code></pre>
 <table>

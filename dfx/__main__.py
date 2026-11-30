@@ -52,6 +52,8 @@ def main(argv=None):
     pk = sub.add_parser("pick", help="(used by the GUI) show a native Open dialog, print JSON")
     pk.add_argument("mode", choices=["file", "files", "folder"])
     pk.add_argument("title", nargs="?", default="")
+    idp = sub.add_parser("identify", help="show partitions and recognized file systems on a source (read-only)")
+    idp.add_argument("source")
     au = sub.add_parser("audit", help="check a case's hash-chained audit log")
     au.add_argument("action", choices=["verify"])
     au.add_argument("case_folder")
@@ -61,6 +63,22 @@ def main(argv=None):
     rg.add_argument("action", choices=["list", "verify"])
     rg.add_argument("folder", nargs="?", default="", help="(verify) a registry folder, e.g. the repo's validations")
     a = ap.parse_args(argv)
+
+    if a.cmd == "identify":
+        from .fsid import identify
+        from .source import open_source
+        with open_source(a.source) as src:
+            r = identify(src)
+        print(f"Partitioning: {r['scheme']}")
+        for p in r["partitions"]:
+            print(f"  #{p['index']}: {p['type']} {p.get('name') or ''} start {p['start']:,} size {p['size']:,}")
+        for f in r["filesystems"]:
+            print(f"{f['fs']}: marker {f['marker']!r} at 0x{f['offset']:X} ({f['where']})")
+            if f.get("note"):
+                print(f"  {f['note']}")
+        if not r["filesystems"]:
+            print(r["summary"])
+        return 0
 
     if a.cmd == "audit":
         from . import audit

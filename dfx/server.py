@@ -128,12 +128,21 @@ class App:
 
     def set_source(self, path: str):
         self._require_idle("change the evidence")
+        from .fsid import identify
         with open_source(path) as s:
             self.source = s.describe()
+            try:
+                self.source["identified"] = identify(s)
+            except Exception as e:  # noqa: BLE001
+                self.source["identified"] = {"summary": f"identification failed: {e}", "filesystems": [],
+                                             "partitions": [], "scheme": "", "dahua": False}
         self.evidence_hash = {}
         self._save_evidence()
+        idf = self.source["identified"]
         self.case_log(f"Evidence selected (read-only): {path} - {self.source['size']:,} bytes, "
                       f"type {self.source['kind']}")
+        self.case_log(f"Identified on the evidence: partitioning {idf['scheme']}, {len(idf['partitions'])} "
+                      f"partition(s); {idf['summary']}")
         return self.source
 
     # ---------------------------------------------------------------- jobs

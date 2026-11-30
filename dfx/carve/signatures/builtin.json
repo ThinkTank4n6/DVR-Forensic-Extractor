@@ -99,6 +99,6 @@
       "endian": "little",
       "format": "dahua_packed"
     },
-    "notes": "Offsets follow publicly documented DHAV parsers (frame length at 12, packed date/time at 16, 'dhav' + 4-byte trailer). Channel offset 6 is UNCONFIRMED. NOT VALIDATED - confirm on a known Dahua drive and its exports before enabling for casework."
+    "notes": "Dahua DHAV frames, the video format inside Dahua's DHFS recorder file system (DHFS4.1) and in .dav exports. Field offsets (channel byte at 6, frame number at 8, frame size at 12, packed date/time at 16, milliseconds at 20; 'dhav' trailer with the frame size) match the frame layout published by Rzayeva et al., Information 16(11):983, 2025, doi:10.3390/info16110983, and ffmpeg's open-source dhav demuxer. NOT VALIDATED on a known Dahua drive: validate before casework."
   }
 ]

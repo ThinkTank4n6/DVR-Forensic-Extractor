@@ -48,6 +48,21 @@ def _registry_html(sigs: list[dict]) -> str:
             f"<th>Run with</th><th>By</th></tr>{rows}</table>")
 
 
+def _ident_rows(idf: dict | None) -> str:
+    if not idf:
+        return ""
+    parts = "".join(f"<br>#{p['index']}: {p['type']} {_h(p.get('name') or '')} at {int(p['start']):,} "
+                    f"({_size(p['size'])})" for p in idf.get("partitions") or [])
+    rows = (f"<tr><th>Partitioning</th><td>{_h(idf.get('scheme'))}{parts}</td></tr>"
+            f"<tr><th>File system(s) recognized</th><td>{_h(idf.get('summary'))}"
+            "<div class='small sub'>Recognition by marker only (offset given; check it in the Hex tab). "
+            "DFX does not read these file systems' indexes; items below were found by carving.</div></td></tr>")
+    for f in idf.get("filesystems") or []:
+        if f.get("note"):
+            rows += f"<tr><th>{_h(f['fs'])}</th><td>{_h(f['note'])}</td></tr>"
+    return rows
+
+
 def _clips_html(run: Path) -> str:
     """Video clip list (from videos.json) with thumbnails, times, channel, hashes and the selection."""
     from . import videos
@@ -211,7 +226,8 @@ h3{{color:#20303f;margin-top:18px}} th{{background:#eef1f4}} .kv th{{width:200px
 <tr><th>Type</th><td>{_h(src['kind'])}</td></tr>
 <tr><th>Size</th><td>{int(src['size']):,} bytes ({_size(src['size'])})</td></tr>
 <tr><th>Sector size</th><td>{_h(src['sector_size'])}</td></tr>{ev}
-<tr><th>Access</th><td>Opened read-only by {_h(APP_NAME)}{(" via " + _h(src.get("reader"))) if src.get("reader") else ""}</td></tr></table>
+<tr><th>Access</th><td>Opened read-only by {_h(APP_NAME)}{(" via " + _h(src.get("reader"))) if src.get("reader") else ""}</td></tr>
+{_ident_rows(sess.get("identified"))}</table>
 <h2>Scan</h2><table class="kv">
 <tr><th>Range</th><td>{int(sess['range']['start']):,} &ndash; {int(sess['range']['end']):,}</td></tr>
 <tr><th>Started / finished</th><td>{_h(st['started'])} / {_h(st['finished'])}</td></tr>

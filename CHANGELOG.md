@@ -10,6 +10,10 @@ Versions before v2026.11.1.12 used three parts for every build; they were all pr
 
 All builds so far are early development builds, **not yet tested on real DVR evidence**.
 
+## v2026.11.1.16 - file system identification, Dahua DHFS
+- **File system identification:** selecting evidence reads the MBR/GPT partition table and recognizes Dahua DHFS (e.g. DHFS 4.1), NTFS, exFAT, FAT and ext by their published markers, with the exact offset. Shown in the side panel, the case audit log and every carve report; `DFX-cli.exe identify <source>`. Recognition only: DFX does not read these file systems' indexes yet. (DFX's description already claimed this; it is now true.)
+- **Dahua DHFS:** when recognized, the Carve tab ticks the Dahua DHAV frame chain signature and says why. The DHAV signature's notes now cite the published frame layout (Rzayeva et al., Information 16(11):983, 2025), which matches all of DFX's field offsets, including the channel byte at 6 that was marked unconfirmed. Still not validated on a known drive.
+
 ## v2026.11.1.15 - Videos tab
 - **Videos tab:** every recovered clip as a card with a thumbnail, labeled date/time (device clock, actual with clock offset, or file metadata), channel, media details and MD5 / SHA-1 / SHA-256 of the original carved file. Filter by channel or show only the selected clips.
 - **Player:** click a thumbnail to play. The window says whether it plays the original carved file or a re-encoded preview copy ("not evidence"); previous/next/select from the player. Seeking works (HTTP byte ranges).

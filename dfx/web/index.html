@@ -314,9 +314,12 @@ function content(){
      <p class="muted">Evidence is only ever opened read-only. Carved items go to <span class="mono">&lt;case&gt;\\runs\\carve_&lt;date_time&gt;</span>.</p></div>`;
   }
   if(TAB==="carve"){
-    C.innerHTML=`<div class="card"><h2>Signatures for this scan</h2>
+    const idf=(S.source&&S.source.identified)||null,dh=idf&&idf.dahua?idf.filesystems.find(f=>f.vendor==="dahua"):null;
+    C.innerHTML=(dh?`<div class="card" style="border-left:4px solid var(--amber);background:var(--amberbg)"><b>${esc(dh.fs)} recognized on this evidence</b> (marker <span class="mono">${esc(dh.marker)}</span> at <span class="mono">0x${dh.offset.toString(16).toUpperCase()}</span>, ${esc(dh.where)}).
+       Dahua recorders store video as DHAV frames, so <b>Dahua DHAV frame chain</b> is ticked below for this scan. It is not validated yet; untick it to leave it out.</div>`:"")+
+     `<div class="card"><h2>Signatures for this scan</h2>
      <table><tr><th></th><th>Name</th><th>Mode</th><th>Header</th><th>Validated</th><th>Source</th><th>Problems</th></tr>
-     ${SIGS.map(s=>`<tr><td><input type="checkbox" class="cs" value="${esc(s.id)}" ${s.enabled&&!(s.problems||[]).length?'checked':''} ${(s.problems||[]).length?'disabled':''}></td>
+     ${SIGS.map(s=>`<tr><td><input type="checkbox" class="cs" value="${esc(s.id)}" ${(s.enabled||(dh&&s.id==="dahua-dhav"))&&!(s.problems||[]).length?'checked':''} ${(s.problems||[]).length?'disabled':''}></td>
        <td>${esc(s.name)}</td><td>${esc(s.mode)}</td><td class="mono">${esc(s.header)}</td>
        <td>${s.validated?'<span class="pill ok">Yes</span>':'<span class="pill no">No</span>'}</td>
        <td><span class="pill n">${esc(s.origin)}</span></td><td class="err">${esc((s.problems||[]).join("; "))}</td></tr>`).join("")}
@@ -1089,6 +1092,7 @@ function side(){
   $("#casebadge").textContent=c.case_number?`Case ${c.case_number}${c.examiner?" · "+c.examiner:""}`:(c.folder?"Case open":"No case open");
   $("#sideCase").innerHTML=c.folder?`<div>Number</div><div>${esc(c.case_number||"")}</div><div>Examiner</div><div>${esc(c.examiner||"")}</div><div>Folder</div><div class="mono">${esc(c.folder)}</div>`:`<div>&mdash;</div><div class="muted">New / Open Case</div>`;
   $("#sideEv").innerHTML=e.path?`<div>Source</div><div class="mono">${esc(e.path)}</div><div>Type</div><div>${esc(e.kind)}</div><div>Size</div><div>${fmt(e.size)}</div>
+    <div>File system</div><div title="${esc((e.identified||{}).summary||"")}">${esc(((e.identified||{}).filesystems||[]).map(f=>f.fs).join(", ")||((e.identified)?"none recognized":"-"))}</div>
     <div>MD5</div><div class="mono">${esc(h.md5||"not hashed")}</div><div>SHA-256</div><div class="mono">${esc(h.sha256||"")}</div>`:`<div>&mdash;</div><div class="muted">Image File or Physical Drive</div>`;
   const p=j.progress||{};const pct=p.total?Math.min(100,100*p.done/p.total):0;
   $("#sideJob").innerHTML=j.type?`<div>Job</div><div>${esc(j.type)}${j.running?" (running)":""}</div>${p.items!==undefined?`<div>Items</div><div>${p.items}</div>`:""}
